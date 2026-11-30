@@ -172,6 +172,34 @@ DiscoverDockWidget::DiscoverDockWidget(QWidget *parent)
                 }
             });
 
+    connect(lbplc, &plcManager::confCompleted, this, [this](const plc::CommandContext &ctx){
+        if (lbplc->connectionMode() == plcManager::ConnectionMode::RTUMode && ctx.rtu.addr != -1){
+            for (int row = 0; row < table->rowCount(); ++row) {
+                for (int row = 0; row < table->rowCount(); ++row) {
+                    QTableWidgetItem *nameItem = table->item(row, 0);
+                    if (!nameItem)
+                        continue;
+
+                    const QString rowKey = nameItem->data(ipv6Role).toString();
+                    if (rowKey == ctx.ipv6str() || (!ctx.ipv6.isNull() && QHostAddress(rowKey) == ctx.ipv6)) {
+                        QTableWidgetItem *rtuItem = table->item(row, 6);
+                        if (!rtuItem) {
+                            rtuItem = new QTableWidgetItem();
+                            rtuItem->setToolTip(rowKey);
+                            table->setItem(row, 6, rtuItem);
+                        }
+                        const QString rtuText = QString("%1/%2")
+                                                    .arg(ctx.rtu.addr)
+                                                    .arg(formatRtuProfile(ctx.rtu));
+                        rtuItem->setText(rtuText);
+                        rtuItem->setData(rtuRole, QVariant::fromValue(ctx.rtu));
+                        break;
+                    }
+                }
+            }
+        }
+    });
+
     setRtuMode(lbplc->connectionMode() == plcManager::ConnectionMode::RTUMode);
 }
 

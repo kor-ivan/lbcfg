@@ -467,11 +467,13 @@ reloadFirmwareRepositoryFromSettings()
 
 void DeviceTreeDockWidget::updateRtuSettings(const plc::CommandContext &ctx)
 {
+    lbplc -> updateRtuSettings(ctx);
     for (int i = 0; i < treeModel->rowCount(); ++i) {
         auto *item = treeModel->item(i);
         auto m_ctx = item->data(ctxRole).value<plc::CommandContext>();
         if (m_ctx.ipv6 == ctx.ipv6){
             m_ctx.rtu = ctx.rtu;
+            item -> setData(QVariant::fromValue(ctx), ctxRole);
             return;
         }
     }

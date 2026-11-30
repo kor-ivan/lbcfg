@@ -184,15 +184,16 @@ void plcManager::startConf(const plc::CommandContext &ctx, const QString &yamlFi
     if (m_mode == ConnectionMode::RTUMode) {
         lbc->setSerialAddr(m_rtu.portName, m_rtu.addr, m_rtu.baudRate, m_rtu.dataBits, m_rtu.parity, m_rtu.stopBits);
     }
-    plc::CommandContext m_ctx = ctx;
-    m_ctx.ipv6.setScopeId(ifce);
-    connect(lbc, &LBclient::newRtuSettings, this, [&m_ctx]
+    auto m_ctx = QSharedPointer<plc::CommandContext>::create(ctx);
+    m_ctx->ipv6.setScopeId(ifce);
+    connect(lbc, &LBclient::newRtuSettings, this, [m_ctx, m_rtu]
             (const int addr, const int baudRate, const int dataBits, const int parity, const int stopBits){
-        m_ctx.rtu.addr = addr;
-        m_ctx.rtu.baudRate = baudRate;
-        m_ctx.rtu.dataBits = dataBits;
-        m_ctx.rtu.parity = parity;
-        m_ctx.rtu.stopBits = stopBits;
+        m_ctx->rtu.portName = m_rtu.portName;
+        m_ctx->rtu.addr = addr;
+        m_ctx->rtu.baudRate = baudRate;
+        m_ctx->rtu.dataBits = dataBits;
+        m_ctx->rtu.parity = parity;
+        m_ctx->rtu.stopBits = stopBits;
     });
 
     lbc->setlbHost(ctx.name, yamlFilePath, ifce);
@@ -203,15 +204,12 @@ void plcManager::startConf(const plc::CommandContext &ctx, const QString &yamlFi
                     emit errorOccurred(lbstr);
                 else
                     emit eventOccurred(lbstr);
-                logPLC(m_ctx.name) << lbstr;
+                logPLC(m_ctx->name) << lbstr;
             });
     connect(lbc, &LBclient::lbDisconnect, this, [lbc, m_ctx, this]
             (const QString& lbhost, const QString& message, const QModbusDevice::Error error){
                 logApp() << message << tr("disconnect") << lbhost;
-                // plc::CommandContext m_ctx;
-                // m_ctx = ctx;
-                // m_ctx.ipv6.setScopeId(ifce);
-                emit confCompleted(m_ctx);
+                emit confCompleted(*m_ctx);
                 lbc->deleteLater();
             });
     lbc->Execute();
@@ -535,7 +533,7 @@ bool plcManager::configureClientTransport(LBclient *lbc, const plc::CommandConte
             lbc->deleteLater();
             logApp() << tr("Профиль RTU (%1) не найден в списке. Добавьте профиль в настройки. Операция прервана.").arg(requestedProfile);
             return false;
-        }
+        };
         lbc->setSerialAddr(m_currentPortIt->portName(), rtu.addr, ctx.rtu.baudRate, ctx.rtu.dataBits, ctx.rtu.parity, ctx.rtu.stopBits);
         return true;
     }
@@ -629,6 +627,13 @@ void plcManager::stopDiscover()
 
     logApp() << tr("RTU Discover stopped by user");
     emit discoverStopped();
+}
+
+void plcManager::updateRtuSettings(const plc::CommandContext &ctx)
+{
+    if (!last_ldmap.isEmpty() && last_ldmap.contains(ctx.ipv6str())){
+        last_ldmap[ctx.ipv6str()].rtuSettings = ctx.rtu;
+    }
 }
 
 void plcManager::refreshSerialPorts(const QString &preferredPortName)

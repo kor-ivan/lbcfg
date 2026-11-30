@@ -79,8 +79,7 @@ ConfigDockWidget *MainWindowPrivate::CreateConfDockWidget(const QString &key, co
         if (!scanConnection) {
             scanConnection = QObject::connect(lbplc, &plcManager::confCompleted, q_ptr, [this](const plc::CommandContext &ctx){
                 this->checkTreeAndStartScan(ctx);
-                if (ctx.rtu.addr != -1){
-                    qDebug() << DiscoverDockWidget::formatRtuProfile(ctx.rtu);
+                if (lbplc->connectionMode() == plcManager::ConnectionMode::RTUMode && ctx.rtu.addr != -1){
                     if (treeDock)
                         treeDock->updateRtuSettings(ctx);
                 }

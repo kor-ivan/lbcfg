@@ -119,6 +119,7 @@ public:
     void reloadRtuProfiles();
     void stopDiscover();
     bool isDiscoverRunning() const { return discoverRunning; }
+    void updateRtuSettings(const plc::CommandContext &ctx);
 
 signals:
     void scanCompleted(const plc::CommandContext &ctx, const QMap<qsizetype, lbprocess::scaninfo> &scanData);
