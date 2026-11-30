@@ -278,6 +278,9 @@ MainWindow::MainWindow(QWidget *parent)
     connect(p->lbplc, &plcManager::eventOccurred, this, [this](const QString &msg){
         this->statusBar()->showMessage(msg, 5000);
     });
+    connect(p->lbplc, &plcManager::warningOccurred, this, [this](const QString &title, const QString &msg){
+        QMessageBox::warning(this, title, msg);
+    });
     QObject::connect(p->lbplc, &plcManager::configReceived, this, [this](const plc::CommandContext &ctx, const QString &content) {
         p->CreateConfig(ctx, content);
     });

@@ -126,6 +126,7 @@ signals:
     void configReceived(const plc::CommandContext &ctx, const QString &yamlContent);
     void errorOccurred(const QString &message);
     void eventOccurred(const QString &message);
+    void warningOccurred(const QString &title, const QString &message);
     void discoverStarting();
     void discoverCompleted(const QMap<QString, discover::lbinfo>& DiscoverMap);
     void discoverStopped();
@@ -173,6 +174,7 @@ private:
     RtuProfileList m_rtuProfiles;
     RtuProfileIterator m_currentProfileIt = m_rtuProfiles.cend();
     discover::ModbusRtuSettings getRtu(const QString &ipv6);
+    bool ensureSerialPortAvailable(const QString &fallbackPortName = QString());
 
 
 };

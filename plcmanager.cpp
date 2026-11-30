@@ -166,35 +166,30 @@ void plcManager::startConf(const plc::CommandContext &ctx, const QString &yamlFi
 {
     logApp() << tr("Starting conf process for:") << ctx.name;
 
-    QString ifce;
-    discover::ModbusRtuSettings m_rtu;
+    LBclient *lbc = new LBclient(this, {"conf"});
+    if (!configureClientTransport(lbc, ctx)) {
+        return;
+    }
 
-    if (m_mode == ConnectionMode::RTUMode) {
-        m_rtu = getRtu(ctx.ipv6str());
-        if (m_rtu.addr == -1 || m_rtu.portName.isEmpty()) {
-            logApp() << tr("Для %1 не определены параметры RTU. Сначала выполните поиск устройств.").arg(ctx.name);
-            return;
-        }
-    } else if (m_mode == ConnectionMode::TCPMode) {
+    QString ifce;
+    if (m_mode == ConnectionMode::TCPMode) {
         ifce = getIf(ctx.ipv6str());
     }
 
-    LBclient *lbc = new LBclient(this, {"conf"});
-
-    if (m_mode == ConnectionMode::RTUMode) {
-        lbc->setSerialAddr(m_rtu.portName, m_rtu.addr, m_rtu.baudRate, m_rtu.dataBits, m_rtu.parity, m_rtu.stopBits);
-    }
     auto m_ctx = QSharedPointer<plc::CommandContext>::create(ctx);
     m_ctx->ipv6.setScopeId(ifce);
-    connect(lbc, &LBclient::newRtuSettings, this, [m_ctx, m_rtu]
+    if (m_mode == ConnectionMode::RTUMode && m_currentPortIt != m_serialPorts.cend()) {
+        m_ctx->rtu.portName = m_currentPortIt->portName();
+    }
+
+    connect(lbc, &LBclient::newRtuSettings, this, [m_ctx]
             (const int addr, const int baudRate, const int dataBits, const int parity, const int stopBits){
-        m_ctx->rtu.portName = m_rtu.portName;
-        m_ctx->rtu.addr = addr;
-        m_ctx->rtu.baudRate = baudRate;
-        m_ctx->rtu.dataBits = dataBits;
-        m_ctx->rtu.parity = parity;
-        m_ctx->rtu.stopBits = stopBits;
-    });
+                m_ctx->rtu.addr = addr;
+                m_ctx->rtu.baudRate = baudRate;
+                m_ctx->rtu.dataBits = dataBits;
+                m_ctx->rtu.parity = parity;
+                m_ctx->rtu.stopBits = stopBits;
+            });
 
     lbc->setlbHost(ctx.name, yamlFilePath, ifce);
 
@@ -367,8 +362,7 @@ void plcManager::startDiscoverRTU(const RtuProfileList &profiles, const int star
         return;
     }
 
-    if (m_currentPortIt == m_serialPorts.cend()) {
-        logApp() << (tr("RTU режим: нет доступных COM-портов или порт не выбран"));
+    if (!ensureSerialPortAvailable()) {
         return;
     }
 
@@ -376,6 +370,9 @@ void plcManager::startDiscoverRTU(const RtuProfileList &profiles, const int star
     RtuProfileList rtuList = profiles.isEmpty()
                                  ? (m_rtuProfiles.isEmpty() ? AppSettings::getRtuProfiles() : m_rtuProfiles)
                                  : profiles;
+    for (auto &cfg : rtuList) {
+        cfg.portName = portName;
+    }
     logApp() << QString(tr("RTU Discover on %1 (addrs %2..%3, timeout %4 ms)"))
                     .arg(portName).arg(startAddr).arg(endAddr).arg(timeOut);
 
@@ -511,30 +508,39 @@ bool plcManager::configureClientTransport(LBclient *lbc, const plc::CommandConte
         if ((rtu.portName.isEmpty() || rtu.addr <= 0) && last_ldmap.contains(ctx.ipv6str())) {
             rtu = last_ldmap.value(ctx.ipv6str()).rtuSettings;
         }
-        if (rtu.portName.isEmpty() || rtu.addr <= 0) {
-            logApp() << (tr("RTU: не задан COM-порт или адрес устройства"));
+        if (rtu.addr <= 0) {
+            logApp() << tr("RTU: не задан адрес устройства. Сначала выполните поиск устройств.");
             lbc->deleteLater();
             return false;
         }
+
+        if (!ensureSerialPortAvailable(rtu.portName)) {
+            lbc->deleteLater();
+            return false;
+        }
+
         auto it = std::find_if(m_rtuProfiles.cbegin(), m_rtuProfiles.cend(),
-                               [&ctx](const discover::ModbusRtuSettings &cfg) {
-                                   return cfg.baudRate == ctx.rtu.baudRate &&
-                                          cfg.dataBits == ctx.rtu.dataBits &&
-                                          cfg.parity   == ctx.rtu.parity &&
-                                          cfg.stopBits == ctx.rtu.stopBits;
+                               [&rtu](const discover::ModbusRtuSettings &cfg) {
+                                   return cfg.baudRate == rtu.baudRate &&
+                                          cfg.dataBits == rtu.dataBits &&
+                                          cfg.parity   == rtu.parity &&
+                                          cfg.stopBits == rtu.stopBits;
                                });
 
-        const QString requestedProfile = DiscoverDockWidget::formatRtuProfile(ctx.rtu);
+        const QString requestedProfile = DiscoverDockWidget::formatRtuProfile(rtu);
 
         if (it != m_rtuProfiles.cend()) {
-            setCurrentProfileIt(it);
-            logApp() << tr("Активный профиль RTU изменён на %1.").arg(DiscoverDockWidget::formatRtuProfile(*it));
+            if (it != m_currentProfileIt) {
+                setCurrentProfileIt(it);
+                logApp() << tr("Активный профиль RTU изменён на %1.").arg(DiscoverDockWidget::formatRtuProfile(*it));
+            }
         } else {
             lbc->deleteLater();
             logApp() << tr("Профиль RTU (%1) не найден в списке. Добавьте профиль в настройки. Операция прервана.").arg(requestedProfile);
             return false;
-        };
-        lbc->setSerialAddr(m_currentPortIt->portName(), rtu.addr, ctx.rtu.baudRate, ctx.rtu.dataBits, ctx.rtu.parity, ctx.rtu.stopBits);
+        }
+
+        lbc->setSerialAddr(m_currentPortIt->portName(), rtu.addr, rtu.baudRate, rtu.dataBits, rtu.parity, rtu.stopBits);
         return true;
     }
 
@@ -548,6 +554,26 @@ discover::ModbusRtuSettings plcManager::getRtu(const QString &ipv6)
     if (!last_ldmap.isEmpty() && last_ldmap.contains(ipv6))
         rtu = last_ldmap.value(ipv6).rtuSettings;
     return rtu;
+}
+
+bool plcManager::ensureSerialPortAvailable(const QString &fallbackPortName)
+{
+    const QString prevPortName = (m_currentPortIt != m_serialPorts.cend())
+    ? m_currentPortIt->portName()
+    : fallbackPortName;
+    refreshSerialPorts(prevPortName);
+
+    if (m_currentPortIt == m_serialPorts.cend() ||
+        (!prevPortName.isEmpty() && m_currentPortIt->portName() != prevPortName)) {
+        const QString msg = prevPortName.isEmpty()
+        ? tr("RTU: нет доступных COM-портов.")
+        : tr("RTU: выбранный COM-порт (%1) недоступен.").arg(prevPortName);
+        logApp() << msg;
+        emit warningOccurred(tr("Ошибка подключения"), msg);
+        return false;
+    }
+
+    return true;
 }
 
 void plcManager::setCurrentPortIt(const SerialPortIterator &newCurrentPortIt)
