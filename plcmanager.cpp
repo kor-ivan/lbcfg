@@ -385,15 +385,13 @@ void plcManager::startDiscoverRTU(const RtuProfileList &profiles, const int star
             });
     connect(activeDiscover, &discover::discoverCompleted, this,
             [this](const QMap<QString, discover::lbinfo>& DiscoverMap,
-                                const discover::discoverError error,
-                                const QString errorStr) {
+                   const discover::discoverError error,
+                   const QString errorStr) {
                 discoverRunning = false;
-                if (error != discover::NoError) {
+                if (error != discover::NoError)
                     emit errorOccurred(errorStr);
-                    activeDiscover->deleteLater();
-                    return;
-                }
-                last_ldmap = DiscoverMap;
+                else
+                    last_ldmap = DiscoverMap;
                 emit discoverCompleted(DiscoverMap);
                 activeDiscover->deleteLater();
             });
