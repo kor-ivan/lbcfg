@@ -300,8 +300,20 @@ void DiscoverDockWidget::showContextMenu(const QPoint &pos)
         }
         clipboard->setText(qstr.join("\n"));
     }else if (selectedItem == getConf) {
+        if (lbplc -> connectionMode() == plcManager::ConnectionMode::RTUMode)
+        {
+            auto conn = QSharedPointer<QMetaObject::Connection>::create();
+            *conn = connect(lbplc, &plcManager::rtuBusyChanged, this, [this, ctx, conn](bool busy) {
+                qDebug() << "rtuBusyChanged:" << busy;
+                if (!busy) {
+                    QObject::disconnect(*conn);
+                    emit requestConfig(ctx);
+                }
+            });
+        }
         emit deviceSelected(ctx);
-        emit requestConfig(ctx);
+        if (lbplc -> connectionMode() == plcManager::ConnectionMode::TCPMode)
+            emit requestConfig(ctx);
     }else if (selectedItem == newConf){
         emit newConfig(ctx);
     }else if (selectedItem == MacCopy){
