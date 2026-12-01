@@ -52,8 +52,10 @@ private:
     QWidget* createYAMLSettings();
     QWidget* createLogSettings();
     QWidget* createLanguageSettings();
+    QWidget* createRtuSettings();
 
     void updateRepoStatusLabel(QLabel *label);
+    void updateRtuStatusLabel(QLabel *label);
 
     struct ColorItem {
         QString name;

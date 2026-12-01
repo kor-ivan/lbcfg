@@ -645,7 +645,7 @@ void plcManager::reloadRtuProfiles()
         m_currentProfileIt = m_rtuProfiles.cbegin();
     }
 
-    void currentProfileChanged();
+    emit currentProfileChanged();
 }
 
 void plcManager::stopDiscover()
@@ -694,7 +694,7 @@ void plcManager::refreshSerialPorts(const QString &preferredPortName)
         m_currentPortIt = m_serialPorts.cbegin();
     }
 
-    void currentPortChanged();
+    emit currentPortChanged();
 }
 
 plc::CommandContext plcManager::getctx(const QString &ipv6, const QString &name)
