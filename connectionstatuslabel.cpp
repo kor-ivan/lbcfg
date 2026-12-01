@@ -2,6 +2,7 @@
 #include "discoverdockwidget.h"
 #include <QHelpEvent>
 #include <QToolTip>
+#include <QMouseEvent>
 
 ConnectionStatusLabel::ConnectionStatusLabel(QWidget *parent)
     : StatusBadgeLabel(parent),
@@ -14,7 +15,7 @@ ConnectionStatusLabel::ConnectionStatusLabel(QWidget *parent)
     connect(m_plc, &plcManager::currentPortChanged, this, &ConnectionStatusLabel::refreshDisplay);
     connect(m_plc, &plcManager::currentProfileChanged, this, &ConnectionStatusLabel::refreshDisplay);
     connect(m_plc, &plcManager::rtuBusyChanged, this, &ConnectionStatusLabel::onRtuBusyChanged);
-
+    setCursor(Qt::PointingHandCursor);
     refreshDisplay();
 }
 
@@ -30,6 +31,23 @@ bool ConnectionStatusLabel::event(QEvent *event)
         return true;
     }
     return StatusBadgeLabel::event(event);
+}
+
+void ConnectionStatusLabel::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton) {
+        if (m_activeRtuOps > 0) {
+            return;
+        }
+
+        const auto nextMode = (m_plc->connectionMode() == plcManager::ConnectionMode::TCPMode)
+                                  ? plcManager::ConnectionMode::RTUMode
+                                  : plcManager::ConnectionMode::TCPMode;
+        m_plc->setConnectionMode(nextMode);
+        return;
+    }
+
+    StatusBadgeLabel::mousePressEvent(event);
 }
 
 void ConnectionStatusLabel::refreshDisplay()

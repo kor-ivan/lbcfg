@@ -12,6 +12,7 @@ public:
 
 protected:
     bool event(QEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
 
 private slots:
     void refreshDisplay();
