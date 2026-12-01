@@ -393,6 +393,7 @@ void plcManager::startDiscoverRTU(const RtuProfileList &profiles, const int star
                 else
                     last_ldmap = DiscoverMap;
                 emit discoverCompleted(DiscoverMap);
+                emit rtuBusyChanged(false);
                 activeDiscover->deleteLater();
             });
     connect(activeDiscover, &discover::rtuResponseReceived, this,
@@ -405,6 +406,8 @@ void plcManager::startDiscoverRTU(const RtuProfileList &profiles, const int star
     discoverRunning = true;
     emit discoverStarting();
     last_ldmap.clear();
+    if (m_mode == ConnectionMode::RTUMode)
+        emit rtuBusyChanged(true);
     activeDiscover->executeRtu(rtuList, startAddr, endAddr, timeOut);
 }
 
@@ -539,6 +542,10 @@ bool plcManager::configureClientTransport(LBclient *lbc, const plc::CommandConte
         }
 
         lbc->setSerialAddr(m_currentPortIt->portName(), rtu.addr, rtu.baudRate, rtu.dataBits, rtu.parity, rtu.stopBits);
+        emit rtuBusyChanged(true);
+        connect(lbc, &LBclient::lbDisconnect, this, [this]() {
+            emit rtuBusyChanged(false);
+        });
         return true;
     }
 
@@ -576,7 +583,10 @@ bool plcManager::ensureSerialPortAvailable(const QString &fallbackPortName)
 
 void plcManager::setCurrentPortIt(const SerialPortIterator &newCurrentPortIt)
 {
+    if (m_currentPortIt == newCurrentPortIt)
+        return;
     m_currentPortIt = newCurrentPortIt;
+    emit currentPortChanged();
 }
 
 SerialPortIterator plcManager::currentPortIt() const
@@ -591,7 +601,10 @@ SerialPortList plcManager::serialPorts() const
 
 void plcManager::setCurrentProfileIt(const RtuProfileIterator &newCurrentProfileIt)
 {
+    if (m_currentProfileIt == newCurrentProfileIt)
+        return;
     m_currentProfileIt = newCurrentProfileIt;
+    emit currentProfileChanged();
 }
 
 RtuProfileIterator plcManager::currentProfileIt() const
@@ -632,8 +645,7 @@ void plcManager::reloadRtuProfiles()
         m_currentProfileIt = m_rtuProfiles.cbegin();
     }
 
-    emit rtuProfilesUpdated(m_rtuProfiles);
-    // emit currentRtuProfileChanged(m_currentProfileIt);
+    void currentProfileChanged();
 }
 
 void plcManager::stopDiscover()
@@ -650,6 +662,7 @@ void plcManager::stopDiscover()
     }
 
     logApp() << tr("RTU Discover stopped by user");
+    emit rtuBusyChanged(false);
     emit discoverStopped();
 }
 
@@ -681,8 +694,7 @@ void plcManager::refreshSerialPorts(const QString &preferredPortName)
         m_currentPortIt = m_serialPorts.cbegin();
     }
 
-    emit serialPortsUpdated(m_serialPorts);
-    // emit currentSerialPortChanged(m_currentPortIt);
+    void currentPortChanged();
 }
 
 plc::CommandContext plcManager::getctx(const QString &ipv6, const QString &name)

@@ -1,6 +1,5 @@
 #include "mainwindow.h"
 #include "version.h"
-#include <QLabel>
 #include <QDockWidget>
 #include <QStatusBar>
 #include <QFileDialog>
@@ -23,6 +22,8 @@
 #include "commandmanager.h"
 #include "firmwarerepositorydialog.h"
 #include "appsettings.h"
+#include "statusbadgelabel.h"
+#include "connectionstatuslabel.h"
 
 // === КЛАСС РЕАЛИЗАЦИИ (PIMPL) ===
 class MainWindowPrivate {
@@ -223,26 +224,24 @@ MainWindow::MainWindow(QWidget *parent)
     // Создаем строку состояния (Status Bar)
     QStatusBar *statusBar = this->statusBar();
 
-    QLabel *repStatusLabel = new QLabel(this);
-    repStatusLabel->setAlignment(Qt::AlignCenter);
-    repStatusLabel->setFixedHeight(20);
+    auto *connectionStatusLabel = new ConnectionStatusLabel(this);
+    statusBar->addPermanentWidget(connectionStatusLabel);
+
+    auto *repStatusLabel = new StatusBadgeLabel(this);
     statusBar->addPermanentWidget(repStatusLabel);
 
     connect(p->repo, &firmwareAnalyzer::updated, this, [this, repStatusLabel, statusBar](const QString &hash) {
-        bool hasHash = !hash.isEmpty();
-        QString text = hasHash ? QString("logicbox: %1").arg(hash) : QString("logicbox: %1").arg(tr("Not found"));
-        QString tip = hasHash ? p->repo->path() : tr("Репозиторий прошивок не настроен");
+        const bool hasHash = !hash.isEmpty();
+        const QString text = hasHash ? QString("logicbox: %1").arg(hash) : QString("logicbox: %1").arg(tr("Not found"));
+        const QString tip = hasHash ? p->repo->path() : tr("Репозиторий прошивок не настроен");
         statusBar->showMessage(tr("Репозиторий прошивок обновлен"), 3000);
-        p->setupStatusLabel(repStatusLabel, hasHash, text, tip);
+        repStatusLabel->setStatus(hasHash, text, tip);
     });
     p->repo->update();
 
-    // Временное сообщение (исчезнет через 5000 миллисекунд / 5 секунд)
     statusBar->showMessage(tr("Программа готова к работе"), 5000);
 
-    QLabel *watchStatusLabel = new QLabel(this);
-    watchStatusLabel->setAlignment(Qt::AlignCenter);
-    watchStatusLabel->setFixedHeight(20);
+    auto *watchStatusLabel = new StatusBadgeLabel(this);
     statusBar->addPermanentWidget(watchStatusLabel);
 
     connect(p->lbplc, &plcManager::activeWatchChanged, this, [this, watchStatusLabel](const QStringList &keys) {
@@ -250,8 +249,7 @@ MainWindow::MainWindow(QWidget *parent)
         bool hasConnections = count > 0;
         QString text = hasConnections ? QString(tr("Connected: %1")).arg(count) : tr("No Connections");
         QString tip = hasConnections ? keys.join("\n") : tr("No active watch lists");
-
-        p->setupStatusLabel(watchStatusLabel, hasConnections, text, tip);
+        watchStatusLabel->setStatus(hasConnections, text, tip);
     });
     emit p->lbplc->activeWatchChanged(p->lbplc->activeWatchKeys());
 

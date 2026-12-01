@@ -141,9 +141,12 @@ signals:
     void activeWatchChanged(const QStringList &keys);
 
     void connectionModeChanged(plcManager::ConnectionMode mode);
-    void rtuProfilesUpdated(const RtuProfileList &profiles);
-    void serialPortsUpdated(const SerialPortList &ports);
+    // void rtuProfilesUpdated(const RtuProfileList &profiles);
+    // void serialPortsUpdated(const SerialPortList &ports);
     void rtuDeviceDiscovered(const discover::lbinfo& info);
+    void currentPortChanged();
+    void currentProfileChanged();
+    void rtuBusyChanged(bool busy);
 
 
 

@@ -58,6 +58,8 @@ set(LIB_SOURCES
         settingsdialog.h settingsdialog.cpp
         yamlhighlighter.h yamlhighlighter.cpp
         rtusettingsdialog.h rtusettingsdialog.cpp
+        statusbadgelabel.h statusbadgelabel.cpp
+        connectionstatuslabel.h connectionstatuslabel.cpp
         resources.qrc
         version.h.in
         lbcfg_global.h
