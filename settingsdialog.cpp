@@ -16,6 +16,8 @@
 #include "commandmanager.h"
 #include "logmanager.h"
 #include "logdockwidget.h"
+#include "rtusettingsdialog.h"
+#include "discoverdockwidget.h"
 
 
 SettingsDialog::SettingsDialog(QWidget *parent)
@@ -197,6 +199,8 @@ void SettingsDialog::setupUi()
         style()->standardIcon(QStyle::SP_FileDialogContentsView), tr("Логи")));
     sidebarMenu->addItem(new QListWidgetItem(
         style()->standardIcon(QStyle::SP_MessageBoxInformation), tr("Язык")));
+    sidebarMenu->addItem(new QListWidgetItem(
+        style()->standardIcon(QStyle::SP_DriveNetIcon), tr("RTU Mode")));
 
     contentLayout->addWidget(sidebarMenu);
     pagesContainer = new QStackedWidget(this);
@@ -206,6 +210,7 @@ void SettingsDialog::setupUi()
     pagesContainer->addWidget(createYAMLSettings());
     pagesContainer->addWidget(createLogSettings());
     pagesContainer->addWidget(createLanguageSettings());
+    pagesContainer->addWidget(createRtuSettings());
 
     contentLayout->addWidget(pagesContainer, 1);
     mainLayout->addLayout(contentLayout, 1);
@@ -577,6 +582,45 @@ QWidget *SettingsDialog::createLanguageSettings()
     return page;
 }
 
+QWidget *SettingsDialog::createRtuSettings()
+{
+    auto *page = new QWidget(this);
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(new QLabel(tr("<h3>Настройки режима Modbus RTU</h3>"), page));
+
+    auto *formLayout = new QFormLayout();
+    formLayout->setContentsMargins(0, 5, 0, 5);
+    formLayout->setSpacing(8);
+    formLayout->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
+
+    auto *btnOpenRtuDialog = new QPushButton(tr("Настроить..."), page);
+    btnOpenRtuDialog->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    QPushButton *resetRtuBtn = nullptr;
+    QLabel *rtuStatusLabel = nullptr;
+    auto rtuRow = createSettingsLine(btnOpenRtuDialog, &resetRtuBtn, &rtuStatusLabel);
+    updateRtuStatusLabel(rtuStatusLabel);
+    formLayout->addRow(tr("Параметры RS-485:"), rtuRow);
+
+    connect(btnOpenRtuDialog, &QPushButton::clicked, this, [this, rtuStatusLabel]() {
+        RtuSettingsDialog dlg(this);
+        if (dlg.exec() == QDialog::Accepted) {
+            plcManager::instanse()->reloadRtuProfiles();
+            updateRtuStatusLabel(rtuStatusLabel);
+        }
+    });
+
+    connect(resetRtuBtn, &QPushButton::clicked, this, [this, rtuStatusLabel]() {
+        AppSettings::clearRtuProfiles();
+        plcManager::instanse()->reloadRtuProfiles();
+        updateRtuStatusLabel(rtuStatusLabel);
+    });
+
+    layout->addLayout(formLayout);
+    layout->addStretch();
+    return page;
+}
+
 void SettingsDialog::updateRepoStatusLabel(QLabel *label)
 {
     if (!label) return;
@@ -588,6 +632,21 @@ void SettingsDialog::updateRepoStatusLabel(QLabel *label)
     } else {
         label->setText(tr("Текущий путь: %1").arg(QDir::toNativeSeparators(currentPath)));
     }
+}
+
+void SettingsDialog::updateRtuStatusLabel(QLabel *label)
+{
+    if (!label) return;
+
+    const auto profiles = AppSettings::getRtuProfiles();
+    QStringList formatted;
+    formatted.reserve(profiles.size());
+    for (const auto &cfg : profiles) {
+        formatted << DiscoverDockWidget::formatRtuProfile(cfg);
+    }
+
+    label->setText(tr("Количество профилей: %1").arg(profiles.size()));
+    label->setToolTip(formatted.join('\n'));
 }
 
 #include <QPixmap>

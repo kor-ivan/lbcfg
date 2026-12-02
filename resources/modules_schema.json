@@ -139,7 +139,7 @@
                     "rs485": {
                         "description": "Параметры RS-485 порта", "structure": {
                             "speed": {"type": "enum", "values": [9600, 19200, 38400, 57600, 115200], "description": "Скорость", "default": "9600"},
-                            "parity": {"type": "enum", "values": ["N", "Y"], "description": "Чётность", "default": "N"},
+                            "parity": {"type": "enum", "values": ["N", "E", "O"], "description": "Чётность", "default": "N"},
                             "bits": {"type": "enum", "values": [8, 7], "description": "Количество бит", "default": "8"},
                             "stop_bits": {"type": "enum", "values": [1, 2], "description": "Стоповые биты", "default": "1"}
                         }
@@ -241,7 +241,7 @@
                     "rs485": {
                         "description": "Параметры RS-485 порта", "structure": {
                             "speed": {"type": "enum", "values": [9600, 19200, 38400, 57600, 115200], "description": "Скорость", "default": "9600"},
-                            "parity": {"type": "enum", "values": ["N", "Y"], "description": "Чётность", "default": "N"},
+                            "parity": {"type": "enum", "values": ["N", "E", "O"], "description": "Чётность", "default": "N"},
                             "bits": {"type": "enum", "values": [8, 7], "description": "Количество бит", "default": "8"},
                             "stop_bits": {"type": "enum", "values": [1, 2], "description": "Стоповые биты", "default": "1"}
                         }
@@ -318,41 +318,6 @@
             {
                 "name": "LB241MG", "description": "Модуль - шлюз Modbus", "io": 20, "structure": {
                     "module": {"type": "const", "value": "bcmg"},
-                    "modbus_server": {
-                        "description": "ModBus сервер", "structure": {
-                            "tcp_port": {"type": "string", "description": "TCP порт", "default": "502"},
-                            "rtu_addr": {"type": "int", "description": "Адрес в режиме RTU (если не указывать, то отключает RS-485)", "default": "1"},
-                            "holding": {
-                                "type": "keynum", "description": "holding регистр", "structure": {
-                                    "var": {"type": "string"},
-                                    "var_out": {"type": "string", "default": "new_var"},
-                                    "type": {"type": "enum", "values": ["BYTE", "WORD", "DWORD", "LWORD", "REAL", "LREAL", "INT", "DINT", "UINT", "UDINT"]},
-                                    "order": {"type": "enum", "values": ["abcd", "badc", "cdab", "dcba"]}
-                                }
-                            },
-                            "inreg": {
-                                "type": "keynum", "description": "inreg регистр", "structure": {
-                                    "var": {"type": "string"},
-                                    "var_out": {"type": "string", "default": "new_var"},
-                                    "type": {"type": "enum", "values": ["BYTE", "WORD", "DWORD", "LWORD", "REAL", "LREAL", "INT", "DINT", "UINT", "UDINT"]},
-                                    "order": {"type": "enum", "values": ["abcd", "badc", "cdab", "dcba"]}
-                                }
-                            },
-                            "coil": {
-                                "type": "keynum", "description": "coil регистр", "structure": {
-                                    "var": {"type": "string"},
-                                    "var_out": {"type": "string", "default": "new_var"}
-                                }
-                            },
-                            "inbit": {
-                                "type": "keynum", "description": "inbit регистр", "structure": {
-                                    "var": {"type": "string"},
-                                    "var_out": {"type": "string", "default": "new_var"}
-                                }
-                            },
-                            "interframe_gap": {"type": "string", "description": "Межсимвольный интервал"}
-                        }
-                    },
                     "modbus_client": {
                         "description": "ModBus клиент", "type": "link", "dynamic": true, "structure": {
                             "addr": {"type": "int", "description": "Адрес ModBus сервера", "default": "1"},
@@ -402,7 +367,7 @@
                     "rs485": {
                         "description": "Параметры RS-485 порта", "structure": {
                             "speed": {"type": "enum", "values": [9600, 19200, 38400, 57600, 115200], "description": "Скорость", "default": "9600"},
-                            "parity": {"type": "enum", "values": ["N", "Y"], "description": "Чётность", "default": "N"},
+                            "parity": {"type": "enum", "values": ["N", "E", "O"], "description": "Чётность", "default": "N"},
                             "bits": {"type": "enum", "values": [8, 7], "description": "Количество бит", "default": "8"},
                             "stop_bits": {"type": "enum", "values": [1, 2], "description": "Стоповые биты", "default": "1"}
                         }

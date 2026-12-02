@@ -64,7 +64,7 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
 
     // 3. Инициализируем боковую панель навигации (QListWidget)
     sidebarMenu = new QListWidget(this);
-    sidebarMenu->setFixedWidth(110); // Фиксированная компактная ширина для текста
+    sidebarMenu->setFixedWidth(120); // Фиксированная компактная ширина для текста
     sidebarMenu->setSpacing(4);
 
     sidebarMenu->setStyleSheet(

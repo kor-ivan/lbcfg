@@ -2,6 +2,7 @@
 #include "logmanager.h"
 #include "watchsession.h"
 #include "appsettings.h"
+#include "discoverdockwidget.h"
 #include <QEventLoop>
 
 
@@ -10,9 +11,10 @@ plcManager::plcManager()
 
 void plcManager::scanDevice(const plc::CommandContext &ctx)
 {
-    logApp() << QString(tr("Starting scan process for: %1; IF = %2; name = %3")).arg(ctx.ipv6str(), ctx.ipv6.scopeId(), ctx.name);
+    logApp() << QString(tr("Starting scan process for: %1; IF = %2; name = %3; rtu = %4")).arg(ctx.ipv6str(), ctx.ipv6.scopeId(), ctx.name, QString::number(ctx.rtu.addr));
     LBclient *lbc = new LBclient(this);
-    lbc->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
+    if (!configureClientTransport(lbc, ctx)) return;
+    // lbc->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
     connect(lbc, &LBclient::lbDisconnect, this,
             [lbc](const QString& lbhost, const QString& message, const QModbusDevice::Error error){
                 logApp() << message << tr("disconnect") << lbhost;
@@ -46,7 +48,8 @@ void plcManager::requestConfig(const plc::CommandContext &ctx)
 {
     logApp()<<QString(tr("Starting request config process for: %1; IF = %2; name = %3")).arg(ctx.ipv6str(), ctx.ipv6.scopeId(), ctx.name);
     LBclient *lbc = new LBclient(this, {"getconf"});
-    lbc->setTCPaddr(ctx.ipv6str(), 502, ctx.ipv6.scopeId());
+    if (!configureClientTransport(lbc, ctx)) return;
+    // lbc->setTCPaddr(ctx.ipv6str(), 502, ctx.ipv6.scopeId());
     connect(lbc, &LBclient::ExecuteCompletedJson, this,
             [lbc, this, ctx](const QString& lbhost, const QJsonObject& Qjo, const QString& message, const QModbusDevice::Error error){
                 if(error==QModbusDevice::NoError){
@@ -58,7 +61,20 @@ void plcManager::requestConfig(const plc::CommandContext &ctx)
                     logPLC(ctx.name, LogCatcher::Debug, LogCatcher::wrapYes)<<yamlContent;
                     logPLC(ctx.name, LogCatcher::Debug) << "# END YAML";
                     logApp() << tr("Request config is completed for:") << lbhost;
-                    emit configReceived(ctx, yamlContent);
+
+                    plc::CommandContext updatedCtx = ctx;
+
+                    if (m_mode == ConnectionMode::RTUMode && updatedCtx.name == "noname" && !Qjo.isEmpty()) {
+                        auto jit = Qjo.find("hostname");
+                        if (jit != Qjo.end() && jit->isString())
+                            updatedCtx.name = jit->toString();
+                        const QString key = updatedCtx.ipv6str();
+                        if (last_ldmap.contains(key)) {
+                            last_ldmap[key].name = updatedCtx.name;
+                        }
+                    }
+
+                    emit configReceived(updatedCtx, yamlContent);
                 }
                 else{
                     logPLC(ctx.name) << message;
@@ -77,10 +93,9 @@ void plcManager::startDiscover()
         return;
     }
     logApp() << tr("Discover runing");
-    emit discoverStarting();
-    discover *wgtdiscover = new discover(this);
-    connect(wgtdiscover, &discover::discoverCompleted, this,
-            [this, wgtdiscover] (const QMap<QString, discover::lbinfo>& DiscoverMap, const discover::discoverError error, const QString errorStr){
+    activeDiscover = new discover(this);
+    connect(activeDiscover, &discover::discoverCompleted, this,
+            [this] (const QMap<QString, discover::lbinfo>& DiscoverMap, const discover::discoverError error, const QString errorStr){
                 discoverRunning = false;
                 if (error != discover::NoError){
                     emit errorOccurred(errorStr);
@@ -88,11 +103,12 @@ void plcManager::startDiscover()
                 }
                 last_ldmap = DiscoverMap;
                 emit discoverCompleted(DiscoverMap);
-                wgtdiscover->deleteLater();
+                activeDiscover->deleteLater();
             }
             );
     discoverRunning = true;
-    wgtdiscover -> execute();
+    emit discoverStarting();
+    activeDiscover -> execute();
 }
 
 bool plcManager::startFirmware(const plc::CommandContext &ctx, const QString &filePath, const QString &checkMessage, const QString &startMessage, const QString &lbkey)
@@ -105,7 +121,8 @@ bool plcManager::startFirmware(const plc::CommandContext &ctx, const QString &fi
     emit firmwareStarted(ctx, startMessage);
     activeOtaClient = new LBclient(this, {lbkey});
     activeOtaClient -> setMaxOtaTimeOutCount(AppSettings::getMaxFirmwareRetries());
-    activeOtaClient->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
+    if (!configureClientTransport(activeOtaClient, ctx)) return false;
+    // activeOtaClient->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
     activeOtaClient->setOtaFilename(filePath);
     if (ctx.slot != -1)
         activeOtaClient->setSlot(ctx.slot);
@@ -148,24 +165,46 @@ void plcManager::stopFirmware()
 void plcManager::startConf(const plc::CommandContext &ctx, const QString &yamlFilePath)
 {
     logApp() << tr("Starting conf process for:") << ctx.name;
+
     LBclient *lbc = new LBclient(this, {"conf"});
-    QString ifce = getIf(ctx.ipv6str());
+    if (!configureClientTransport(lbc, ctx)) {
+        return;
+    }
+
+    QString ifce;
+    if (m_mode == ConnectionMode::TCPMode) {
+        ifce = getIf(ctx.ipv6str());
+    }
+
+    auto m_ctx = QSharedPointer<plc::CommandContext>::create(ctx);
+    m_ctx->ipv6.setScopeId(ifce);
+    if (m_mode == ConnectionMode::RTUMode && m_currentPortIt != m_serialPorts.cend()) {
+        m_ctx->rtu.portName = m_currentPortIt->portName();
+    }
+
+    connect(lbc, &LBclient::newRtuSettings, this, [m_ctx]
+            (const int addr, const int baudRate, const int dataBits, const int parity, const int stopBits){
+                m_ctx->rtu.addr = addr;
+                m_ctx->rtu.baudRate = baudRate;
+                m_ctx->rtu.dataBits = dataBits;
+                m_ctx->rtu.parity = parity;
+                m_ctx->rtu.stopBits = stopBits;
+            });
+
     lbc->setlbHost(ctx.name, yamlFilePath, ifce);
-    connect(lbc, &LBclient::ExecuteCompletedStr, this, [this, ctx]
+
+    connect(lbc, &LBclient::ExecuteCompletedStr, this, [this, m_ctx]
             (const QString& lbstr, const QString& message, const QModbusDevice::Error error){
                 if (lbstr!="OK")
                     emit errorOccurred(lbstr);
                 else
                     emit eventOccurred(lbstr);
-                logPLC(ctx.name) << lbstr;
+                logPLC(m_ctx->name) << lbstr;
             });
-    connect(lbc, &LBclient::lbDisconnect, this, [lbc, ctx, ifce, this]
+    connect(lbc, &LBclient::lbDisconnect, this, [lbc, m_ctx, this]
             (const QString& lbhost, const QString& message, const QModbusDevice::Error error){
                 logApp() << message << tr("disconnect") << lbhost;
-                plc::CommandContext m_ctx;
-                m_ctx = ctx;
-                m_ctx.ipv6.setScopeId(ifce);
-                emit confCompleted(m_ctx);
+                emit confCompleted(*m_ctx);
                 lbc->deleteLater();
             });
     lbc->Execute();
@@ -180,7 +219,8 @@ void plcManager::startFirmwareAll(const plc::CommandContext &ctx, const QString 
     logPLC() << QString(tr("The command to flash all modules has been launched %1")).
                 arg(AppSettings::getFirmwareIgnoreCPU()?tr("with the option: ignore the processor module"):"");
     activeOtaClient = new LBclient(this);
-    activeOtaClient->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
+    if (!configureClientTransport(activeOtaClient, ctx)) return;
+    // activeOtaClient->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
     activeOtaClient -> setMaxOtaTimeOutCount(AppSettings::getMaxFirmwareRetries());
     prcActiveOtaClient = new lbprocess(this, activeOtaClient,
                                        static_cast<lbprocess::Strategy>(AppSettings::getFirmwareStrtegy()));
@@ -219,7 +259,8 @@ void plcManager::startRestartAll(const plc::CommandContext &ctx)
 {
     debugApp()<<"plcManager::startRestartAll for"<<ctx.ipv6<<ctx.ipv6.scopeId();
     LBclient *lbc = new LBclient (this);
-    lbc->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
+    if (!configureClientTransport(lbc, ctx)) return;
+    // lbc->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
     lbc -> setMaxOtaTimeOutCount(AppSettings::getMaxFirmwareRetries());
     lbprocess *prc = new lbprocess(this, lbc);
     prc->setNumOfVarRetries(AppSettings::getMaxConfigReadRetries());
@@ -249,7 +290,8 @@ void plcManager::startLog(const plc::CommandContext &ctx, const QString &flag, c
     activeLogClient = new LBclient (this, {"log", flag});
     if (ctx.slot!=-1)
         activeLogClient->setSlot(ctx.slot);
-    activeLogClient->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
+    if (!configureClientTransport(activeLogClient, ctx)) return;
+    // activeLogClient->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
 
     QPointer<QFile> logFile;
 
@@ -313,6 +355,62 @@ void plcManager::stopLog()
     emit logFinished();
 }
 
+void plcManager::startDiscoverRTU(const RtuProfileList &profiles, const int startAddr, const int endAddr, const int timeOut)
+{
+    if (discoverRunning) {
+        logApp() << tr("Discover already running");
+        return;
+    }
+
+    if (!ensureSerialPortAvailable()) {
+        return;
+    }
+
+    const QString portName = m_currentPortIt->portName();
+    RtuProfileList rtuList = profiles.isEmpty()
+                                 ? (m_rtuProfiles.isEmpty() ? AppSettings::getRtuProfiles() : m_rtuProfiles)
+                                 : profiles;
+    for (auto &cfg : rtuList) {
+        cfg.portName = portName;
+    }
+    logApp() << QString(tr("RTU Discover on %1 (addrs %2..%3, timeout %4 ms)"))
+                    .arg(portName).arg(startAddr).arg(endAddr).arg(timeOut);
+
+    activeDiscover = new discover(this);
+    connect(activeDiscover, &discover::SendingRtuResponse, this,
+            [this](const discover::ModbusRtuSettings &rtu) {
+                logApp() << QString(tr("RTU опрос: %1, адрес %2 (%3)"))
+                                       .arg(rtu.portName).arg(rtu.addr)
+                        .arg(DiscoverDockWidget::formatRtuProfile(rtu));
+            });
+    connect(activeDiscover, &discover::discoverCompleted, this,
+            [this](const QMap<QString, discover::lbinfo>& DiscoverMap,
+                   const discover::discoverError error,
+                   const QString errorStr) {
+                discoverRunning = false;
+                if (error != discover::NoError)
+                    emit errorOccurred(errorStr);
+                else
+                    last_ldmap = DiscoverMap;
+                emit discoverCompleted(DiscoverMap);
+                emit rtuBusyChanged(false);
+                activeDiscover->deleteLater();
+            });
+    connect(activeDiscover, &discover::rtuResponseReceived, this,
+            [this](const discover::lbinfo &info) {
+                const QString key = lbyaml::MacToIPv6(info.mac);
+                last_ldmap.insert(key, info);
+                emit rtuDeviceDiscovered(info);
+            });
+
+    discoverRunning = true;
+    emit discoverStarting();
+    last_ldmap.clear();
+    if (m_mode == ConnectionMode::RTUMode)
+        emit rtuBusyChanged(true);
+    activeDiscover->executeRtu(rtuList, startAddr, endAddr, timeOut);
+}
+
 WatchSession *plcManager::startWatch(const plc::CommandContext &ctx, const QStringList &arg, QObject *p_watchDock)
 {
     if (activeWatchSessions.contains(ctx.name)) {
@@ -343,7 +441,7 @@ QString plcManager::getFastIfce(const discover::lbinfo &val)
     auto minIt = std::min_element(val.delay.constBegin(), val.delay.constEnd());
     auto minIndex = std::distance(val.delay.constBegin(), minIt);
     if (SearchDiscoverRuning) SearchDiscoverRuning = false;
-    QString ifce = QString::number(val.ifindex.at(minIndex));
+    QString ifce = val.ifindex.at(minIndex);
     debugApp() << QString(tr("preferred interface is %1 whith %2 ms")).arg(ifce).arg(val.delay.at(minIndex));
     return ifce;
 }
@@ -363,6 +461,21 @@ void plcManager::prcOtaSender(const plc::CommandContext &ctx, const QStringList 
 const QMap<QString, discover::lbinfo>& plcManager::getldmap() const
 {
     return last_ldmap;
+}
+
+void plcManager::setConnectionMode(ConnectionMode mode)
+{
+    if (m_mode == mode)
+        return;
+
+    if (mode == ConnectionMode::RTUMode) {
+        refreshSerialPorts();
+        reloadRtuProfiles();
+    }
+    if (!last_ldmap.isEmpty())
+        last_ldmap.clear();
+    m_mode = mode;
+    emit connectionModeChanged(m_mode);
 }
 
 QString plcManager::getIf(const QString &ipv6)
@@ -390,11 +503,208 @@ QString plcManager::getIf(const QString &ipv6)
     return QString();
 }
 
+bool plcManager::configureClientTransport(LBclient *lbc, const plc::CommandContext &ctx)
+{
+    if (m_mode == ConnectionMode::RTUMode) {
+        discover::ModbusRtuSettings rtu = ctx.rtu;
+        if ((rtu.portName.isEmpty() || rtu.addr <= 0) && last_ldmap.contains(ctx.ipv6str())) {
+            rtu = last_ldmap.value(ctx.ipv6str()).rtuSettings;
+        }
+        if (rtu.addr <= 0) {
+            logApp() << tr("RTU: не задан адрес устройства. Сначала выполните поиск устройств.");
+            lbc->deleteLater();
+            return false;
+        }
+
+        if (!ensureSerialPortAvailable(rtu.portName)) {
+            lbc->deleteLater();
+            return false;
+        }
+
+        auto it = std::find_if(m_rtuProfiles.cbegin(), m_rtuProfiles.cend(),
+                               [&rtu](const discover::ModbusRtuSettings &cfg) {
+                                   return cfg.baudRate == rtu.baudRate &&
+                                          cfg.dataBits == rtu.dataBits &&
+                                          cfg.parity   == rtu.parity &&
+                                          cfg.stopBits == rtu.stopBits;
+                               });
+
+        const QString requestedProfile = DiscoverDockWidget::formatRtuProfile(rtu);
+
+        if (it != m_rtuProfiles.cend()) {
+            if (it != m_currentProfileIt) {
+                setCurrentProfileIt(it);
+                logApp() << tr("Активный профиль RTU изменён на %1.").arg(DiscoverDockWidget::formatRtuProfile(*it));
+            }
+        } else {
+            lbc->deleteLater();
+            logApp() << tr("Профиль RTU (%1) не найден в списке. Добавьте профиль в настройки. Операция прервана.").arg(requestedProfile);
+            return false;
+        }
+
+        lbc->setSerialAddr(m_currentPortIt->portName(), rtu.addr, rtu.baudRate, rtu.dataBits, rtu.parity, rtu.stopBits);
+        emit rtuBusyChanged(true);
+        connect(lbc, &LBclient::lbDisconnect, this, [this]() {
+            emit rtuBusyChanged(false);
+        });
+        return true;
+    }
+
+    lbc->setTCPaddr(ctx.ipv6str(), port,
+                    (ctx.ipv6.scopeId().isEmpty())?getIf(ctx.ipv6str()):ctx.ipv6.scopeId());
+    return true;
+}
+
+discover::ModbusRtuSettings plcManager::getRtu(const QString &ipv6)
+{
+    discover::ModbusRtuSettings rtu;
+    if (!last_ldmap.isEmpty() && last_ldmap.contains(ipv6))
+        rtu = last_ldmap.value(ipv6).rtuSettings;
+    return rtu;
+}
+
+bool plcManager::ensureSerialPortAvailable(const QString &fallbackPortName)
+{
+    const QString prevPortName = (m_currentPortIt != m_serialPorts.cend())
+    ? m_currentPortIt->portName()
+    : fallbackPortName;
+    refreshSerialPorts(prevPortName);
+
+    if (m_currentPortIt == m_serialPorts.cend() ||
+        (!prevPortName.isEmpty() && m_currentPortIt->portName() != prevPortName)) {
+        const QString msg = prevPortName.isEmpty()
+        ? tr("RTU: нет доступных COM-портов.")
+        : tr("RTU: выбранный COM-порт (%1) недоступен.").arg(prevPortName);
+        logApp() << msg;
+        emit warningOccurred(tr("Ошибка подключения"), msg);
+        return false;
+    }
+
+    return true;
+}
+
+void plcManager::setCurrentPortIt(const SerialPortIterator &newCurrentPortIt)
+{
+    if (m_currentPortIt == newCurrentPortIt)
+        return;
+    m_currentPortIt = newCurrentPortIt;
+    emit currentPortChanged();
+}
+
+SerialPortIterator plcManager::currentPortIt() const
+{
+    return m_currentPortIt;
+}
+
+SerialPortList plcManager::serialPorts() const
+{
+    return m_serialPorts;
+}
+
+void plcManager::setCurrentProfileIt(const RtuProfileIterator &newCurrentProfileIt)
+{
+    if (m_currentProfileIt == newCurrentProfileIt)
+        return;
+    m_currentProfileIt = newCurrentProfileIt;
+    emit currentProfileChanged();
+}
+
+RtuProfileIterator plcManager::currentProfileIt() const
+{
+    return m_currentProfileIt;
+}
+
+RtuProfileList plcManager::rtuProfiles() const
+{
+    return m_rtuProfiles;
+}
+
+void plcManager::reloadRtuProfiles()
+{
+    int prevBaud = -1, prevData = -1, prevParity = -1, prevStop = -1;
+    const bool hadProfile = (m_currentProfileIt != m_rtuProfiles.cend());
+    if (hadProfile) {
+        prevBaud   = m_currentProfileIt->baudRate;
+        prevData   = m_currentProfileIt->dataBits;
+        prevParity = m_currentProfileIt->parity;
+        prevStop   = m_currentProfileIt->stopBits;
+    }
+
+    m_rtuProfiles = AppSettings::getRtuProfiles();
+
+    if (m_rtuProfiles.isEmpty()) {
+        m_currentProfileIt = m_rtuProfiles.cend();
+    } else if (hadProfile) {
+        auto it = std::find_if(m_rtuProfiles.cbegin(), m_rtuProfiles.cend(),
+                               [=](const discover::ModbusRtuSettings &cfg) {
+                                   return cfg.baudRate == prevBaud &&
+                                          cfg.dataBits == prevData &&
+                                          cfg.parity   == prevParity &&
+                                          cfg.stopBits == prevStop;
+                               });
+        m_currentProfileIt = (it != m_rtuProfiles.cend()) ? it : m_rtuProfiles.cbegin();
+    } else {
+        m_currentProfileIt = m_rtuProfiles.cbegin();
+    }
+
+    emit currentProfileChanged();
+}
+
+void plcManager::stopDiscover()
+{
+    if (!discoverRunning)
+        return;
+
+    discoverRunning = false;
+
+    if (activeDiscover) {
+        QObject::disconnect(activeDiscover, nullptr, this, nullptr);
+        activeDiscover->deleteLater();
+        activeDiscover.clear();
+    }
+
+    logApp() << tr("RTU Discover stopped by user");
+    emit rtuBusyChanged(false);
+    emit discoverStopped();
+}
+
+void plcManager::updateRtuSettings(const plc::CommandContext &ctx)
+{
+    if (!last_ldmap.isEmpty() && last_ldmap.contains(ctx.ipv6str())){
+        last_ldmap[ctx.ipv6str()].rtuSettings = ctx.rtu;
+    }
+}
+
+void plcManager::refreshSerialPorts(const QString &preferredPortName)
+{
+    QString targetName = preferredPortName;
+    if (targetName.isEmpty() && m_currentPortIt != m_serialPorts.cend()) {
+        targetName = m_currentPortIt->portName();
+    }
+
+    m_serialPorts = discover::getlbSerialDiscover();
+
+    if (m_serialPorts.isEmpty()) {
+        m_currentPortIt = m_serialPorts.cend();
+    } else if (!targetName.isEmpty()) {
+        auto it = std::find_if(m_serialPorts.cbegin(), m_serialPorts.cend(),
+                               [&targetName](const QSerialPortInfo &info) {
+                                   return info.portName() == targetName;
+                               });
+        m_currentPortIt = (it != m_serialPorts.cend()) ? it : m_serialPorts.cbegin();
+    } else {
+        m_currentPortIt = m_serialPorts.cbegin();
+    }
+
+    emit currentPortChanged();
+}
+
 plc::CommandContext plcManager::getctx(const QString &ipv6, const QString &name)
 {
     plc::CommandContext ctx;
     ctx.ipv6 = QHostAddress(ipv6);
-    ctx.ipv6.setScopeId(getIf(ctx.ipv6str()));
+    if (m_mode == ConnectionMode::TCPMode)
+        ctx.ipv6.setScopeId(getIf(ctx.ipv6str()));
     if (!name.isEmpty()) ctx.name = name;
     return ctx;
 }

@@ -21,6 +21,7 @@ public:
 
     // void editFirmwareRepository();
     void reloadFirmwareRepositoryFromSettings();
+    void updateRtuSettings(const plc::CommandContext &ctx);
 
 signals:
     void requestConfig(const plc::CommandContext &ctx);
@@ -36,7 +37,9 @@ private slots:
 private:
     MainWindow *p_mainWindow;
     enum ItemRole {
-        ModuleTypeRole = Qt::UserRole + 1,
+        ctxRole = Qt::UserRole,
+        slotRole,
+        ModuleTypeRole,
         InstalledVersionRole,
         ModuleItemRole,
         VersionInfoRole,

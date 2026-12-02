@@ -15,6 +15,8 @@ struct CommandContext {
     QHostAddress ipv6;
     int slot = -1;
 
+    discover::ModbusRtuSettings rtu;
+
     bool isSlot() const { return slot != -1; }
     QString displayName() const {
         return isSlot() ? QString("%1/slot %2").arg(name).arg(slot) : name;
@@ -29,12 +31,25 @@ struct CommandContext {
 };
 }
 
+using SerialPortList = QList<QSerialPortInfo>;
+using SerialPortIterator = SerialPortList::const_iterator;
+
+using RtuProfileList = QList<discover::ModbusRtuSettings>;
+using RtuProfileIterator = RtuProfileList::const_iterator;
+
 class plcManager : public QObject
 {
     Q_OBJECT
+    friend class WatchSession;
+
 public:
     // explicit plcManager(QObject *parent = nullptr);
     // virtual ~plcManager();
+    enum class ConnectionMode {
+        TCPMode,
+        RTUMode
+    };
+    Q_ENUM(ConnectionMode)
     static plcManager* instanse()
     {
         static plcManager inst;
@@ -58,6 +73,7 @@ public:
     void startFbootDownload(const plc::CommandContext &ctx, const QString &filePath);
     void startLog (const plc::CommandContext &ctx, const QString &flag, const QString &fileName = {});
     void stopLog();
+    void startDiscoverRTU(const RtuProfileList &profiles, const int startAddr, const int endAddr, const int timeOut);
 
     template <typename F>
     void lbc_executeCommand(const plc::CommandContext &ctx,
@@ -65,7 +81,8 @@ public:
                             const QString &boxTitle,
                             F messageBuilder){
         LBclient *lbc = new LBclient(this, args);
-        lbc->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
+        if (!configureClientTransport(lbc, ctx)) return;
+        // lbc->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
         if (ctx.isSlot()) lbc->setSlot(ctx.slot);
         connect(lbc, &LBclient::ExecuteCompleted, this,
                 [this, lbc, ctx, boxTitle, messageBuilder]
@@ -89,13 +106,30 @@ public:
     plc::CommandContext getctx(const QHostAddress &host, const QString &name = {});
     const QMap<QString, discover::lbinfo>& getldmap() const;
 
+    ConnectionMode connectionMode() const { return m_mode; }
+    void setConnectionMode(ConnectionMode mode);
+    void refreshSerialPorts(const QString &preferredPortName = QString());
+
+    RtuProfileList rtuProfiles() const;
+    RtuProfileIterator currentProfileIt() const;
+    void setCurrentProfileIt(const RtuProfileIterator &newCurrentProfileIt);
+    SerialPortList serialPorts() const;
+    SerialPortIterator currentPortIt() const;
+    void setCurrentPortIt(const SerialPortIterator &newCurrentPortIt);
+    void reloadRtuProfiles();
+    void stopDiscover();
+    bool isDiscoverRunning() const { return discoverRunning; }
+    void updateRtuSettings(const plc::CommandContext &ctx);
+
 signals:
     void scanCompleted(const plc::CommandContext &ctx, const QMap<qsizetype, lbprocess::scaninfo> &scanData);
     void configReceived(const plc::CommandContext &ctx, const QString &yamlContent);
     void errorOccurred(const QString &message);
     void eventOccurred(const QString &message);
+    void warningOccurred(const QString &title, const QString &message);
     void discoverStarting();
     void discoverCompleted(const QMap<QString, discover::lbinfo>& DiscoverMap);
+    void discoverStopped();
     void firmwareStarted(const plc::CommandContext &ctx, const QString &message);
     void firmwareProgressChanged(int prc);
     void firmwareFinished();
@@ -106,6 +140,16 @@ signals:
     void restartAllCompleted(const plc::CommandContext &ctx);
     void activeWatchChanged(const QStringList &keys);
 
+    void connectionModeChanged(plcManager::ConnectionMode mode);
+    // void rtuProfilesUpdated(const RtuProfileList &profiles);
+    // void serialPortsUpdated(const SerialPortList &ports);
+    void rtuDeviceDiscovered(const discover::lbinfo& info);
+    void currentPortChanged();
+    void currentProfileChanged();
+    void rtuBusyChanged(bool busy);
+
+
+
 private:
     plcManager();
     ~plcManager() = default;
@@ -113,6 +157,7 @@ private:
     plcManager& operator=(const plcManager&) = delete;
     static constexpr int port = 502;
     bool discoverRunning = false;
+    QPointer<discover> activeDiscover;
     QPointer<LBclient> activeOtaClient;
     QPointer<lbprocess> prcActiveOtaClient;
     QPointer<LBclient> activeLogClient;
@@ -123,6 +168,18 @@ private:
     bool SearchDiscoverRuning = false;
     QString getFastIfce(const discover::lbinfo &val);
     QString getIf(const QString &ipv6);
+
+    ConnectionMode m_mode = ConnectionMode::TCPMode;
+    bool configureClientTransport(LBclient *lbc, const plc::CommandContext &ctx);
+    SerialPortList m_serialPorts;
+    SerialPortIterator m_currentPortIt = m_serialPorts.cend();
+
+    RtuProfileList m_rtuProfiles;
+    RtuProfileIterator m_currentProfileIt = m_rtuProfiles.cend();
+    discover::ModbusRtuSettings getRtu(const QString &ipv6);
+    bool ensureSerialPortAvailable(const QString &fallbackPortName = QString());
+
+
 };
 
 #endif // PLCMANAGER_H
