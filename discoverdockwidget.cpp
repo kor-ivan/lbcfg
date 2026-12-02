@@ -304,7 +304,6 @@ void DiscoverDockWidget::showContextMenu(const QPoint &pos)
         {
             auto conn = QSharedPointer<QMetaObject::Connection>::create();
             *conn = connect(lbplc, &plcManager::rtuBusyChanged, this, [this, ctx, conn](bool busy) {
-                qDebug() << "rtuBusyChanged:" << busy;
                 if (!busy) {
                     QObject::disconnect(*conn);
                     emit requestConfig(ctx);

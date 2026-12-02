@@ -472,7 +472,8 @@ void plcManager::setConnectionMode(ConnectionMode mode)
         refreshSerialPorts();
         reloadRtuProfiles();
     }
-
+    if (!last_ldmap.isEmpty())
+        last_ldmap.clear();
     m_mode = mode;
     emit connectionModeChanged(m_mode);
 }
@@ -549,7 +550,8 @@ bool plcManager::configureClientTransport(LBclient *lbc, const plc::CommandConte
         return true;
     }
 
-    lbc->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
+    lbc->setTCPaddr(ctx.ipv6str(), port,
+                    (ctx.ipv6.scopeId().isEmpty())?getIf(ctx.ipv6str()):ctx.ipv6.scopeId());
     return true;
 }
 
@@ -701,7 +703,8 @@ plc::CommandContext plcManager::getctx(const QString &ipv6, const QString &name)
 {
     plc::CommandContext ctx;
     ctx.ipv6 = QHostAddress(ipv6);
-    ctx.ipv6.setScopeId(getIf(ctx.ipv6str()));
+    if (m_mode == ConnectionMode::TCPMode)
+        ctx.ipv6.setScopeId(getIf(ctx.ipv6str()));
     if (!name.isEmpty()) ctx.name = name;
     return ctx;
 }
