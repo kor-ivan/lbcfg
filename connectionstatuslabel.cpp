@@ -95,6 +95,7 @@ QString ConnectionStatusLabel::buildTcpToolTip() const
     }
 
     QStringList lines;
+    lines << tr("Доступные сетевые интерфейсы:");
     for (const QNetworkInterface &iface : ifaces) {
         lines << QStringLiteral("• %1 (%2)").arg(iface.humanReadableName()).arg(iface.index());
 
