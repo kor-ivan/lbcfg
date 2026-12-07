@@ -46,8 +46,14 @@ CMakeLists.txt.user*
 
 /installer/*
 !/installer/*/
+*.orig
+*.rej
+# Qt Creator & Build output
+.qtcreator/
+QM_OUTPUT_DIRECTORY
 /installer/packages/com.logicbox.lbcfg/data/
 /.cmake/
+GEMINI.md
 /installer/config/config.xml
 
 build*/
