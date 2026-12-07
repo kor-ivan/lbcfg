@@ -63,7 +63,8 @@ ConfigDockWidget *MainWindowPrivate::CreateConfDockWidget(const QString &key, co
 
         configDocks.insert(key, dock);
         tabifyDockWidgetTo(dock, Qt::RightDockWidgetArea);
-        for (QTabBar *tabBar : q_ptr->findChildren<QTabBar *>()) {
+        const auto tabBars = q_ptr->findChildren<QTabBar *>();
+        for (QTabBar *tabBar : tabBars) {
             tabBar->installEventFilter(q_ptr);
         }
 
