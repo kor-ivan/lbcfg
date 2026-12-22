@@ -57,3 +57,6 @@ GEMINI.md
 /installer/config/config.xml
 
 build*/
+
+# Локальная рабочая директория ai (графы, заметки, черновики)
+/ai/

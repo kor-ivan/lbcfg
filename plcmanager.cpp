@@ -12,16 +12,17 @@ plcManager::plcManager()
 void plcManager::scanDevice(const plc::CommandContext &ctx)
 {
     logApp() << QString(tr("Starting scan process for: %1; IF = %2; name = %3; rtu = %4")).arg(ctx.ipv6str(), ctx.ipv6.scopeId(), ctx.name, QString::number(ctx.rtu.addr));
-    LBclient *lbc = new LBclient(this);
-    if (!configureClientTransport(lbc, ctx)) return;
-    // lbc->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
-    connect(lbc, &LBclient::lbDisconnect, this,
-            [lbc](const QString& lbhost, const QString& message, const QModbusDevice::Error error){
-                logApp() << message << tr("disconnect") << lbhost;
-                lbc->deleteLater();
+    lbprocess *lbproc = new lbprocess(this);
+    if (!configureClientTransport(lbproc->getLBclient(), ctx)){
+        delete lbproc;
+        return;
+    }
+    connect(lbproc, &lbprocess::finished, this,
+            [lbproc](int code){
+                logApp() << tr("disconnect, error code: ") << code;
+                lbproc->deleteLater();
             }
             );
-    lbprocess *lbproc = new lbprocess(this, lbc);
     lbproc->setNumOfVarRetries(AppSettings::getMaxConfigReadRetries());
     connect(lbproc, &lbprocess::outMessage, this,
             [ctx](const QString &lbstr, const QString &message, const QModbusDevice::Error error){
@@ -32,13 +33,12 @@ void plcManager::scanDevice(const plc::CommandContext &ctx)
             }
             );
     connect(lbproc, &lbprocess::scanCompleted, this,
-            [ctx, lbc, lbproc, this](const QMap<qsizetype, lbprocess::scaninfo>& scan){
+            [ctx, lbproc, this](const QMap<qsizetype, lbprocess::scaninfo>& scan){
                 for (auto i = scan.begin(); i != scan.end(); ++i) {
                     debugPLC()<<i.key()<<i.value();
                 }
                 emit scanCompleted(ctx, scan);
-                lbproc->deleteLater();
-                lbc->deleteLater();
+                // lbproc->deleteLater();
             }
             );
     lbproc->run(lbprocess::scan, {"sys.serial"});
@@ -48,8 +48,10 @@ void plcManager::requestConfig(const plc::CommandContext &ctx)
 {
     logApp()<<QString(tr("Starting request config process for: %1; IF = %2; name = %3")).arg(ctx.ipv6str(), ctx.ipv6.scopeId(), ctx.name);
     LBclient *lbc = new LBclient(this, {"getconf"});
-    if (!configureClientTransport(lbc, ctx)) return;
-    // lbc->setTCPaddr(ctx.ipv6str(), 502, ctx.ipv6.scopeId());
+    if (!configureClientTransport(lbc, ctx)){
+        lbc->deleteLater();
+        return;
+    }
     connect(lbc, &LBclient::ExecuteCompletedJson, this,
             [lbc, this, ctx](const QString& lbhost, const QJsonObject& Qjo, const QString& message, const QModbusDevice::Error error){
                 if(error==QModbusDevice::NoError){
@@ -218,12 +220,14 @@ void plcManager::startFirmwareAll(const plc::CommandContext &ctx, const QString 
     }
     logPLC() << QString(tr("The command to flash all modules has been launched %1")).
                 arg(AppSettings::getFirmwareIgnoreCPU()?tr("with the option: ignore the processor module"):"");
-    activeOtaClient = new LBclient(this);
-    if (!configureClientTransport(activeOtaClient, ctx)) return;
-    // activeOtaClient->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
+    prcActiveOtaClient = new lbprocess(this, static_cast<lbprocess::Strategy>(AppSettings::getFirmwareStrtegy()));
+
+    activeOtaClient = prcActiveOtaClient->getLBclient();
+    if (!configureClientTransport(activeOtaClient, ctx)) {
+        delete prcActiveOtaClient;
+        return;
+    }
     activeOtaClient -> setMaxOtaTimeOutCount(AppSettings::getMaxFirmwareRetries());
-    prcActiveOtaClient = new lbprocess(this, activeOtaClient,
-                                       static_cast<lbprocess::Strategy>(AppSettings::getFirmwareStrtegy()));
     prcActiveOtaClient->setOtaPath(filePath);
     prcActiveOtaClient->setNumOfVarRetries(AppSettings::getMaxConfigReadRetries());
     if (!otaSlots.isEmpty())
@@ -231,49 +235,51 @@ void plcManager::startFirmwareAll(const plc::CommandContext &ctx, const QString 
     emit firmwareStarted(ctx, startMessage);
     connect(prcActiveOtaClient, &lbprocess::outMessage, this, [this, ctx]
             (const QString& lbstr, const QString& message, const QModbusDevice::Error error){
-                logPLC(ctx.name) <<lbstr<<message<<error;
-                emit errorOccurred(lbstr);
+                if (!message.isEmpty()){
+                    emit eventOccurred(message);
+                    logPLC(ctx.name) << message << error;
+                }
             });
     connect(prcActiveOtaClient, &lbprocess::outOta, this, [this, ctx]
             (const QString& lbhost, const QStringList& result, const QString& message, const QModbusDevice::Error error){
                 prcOtaSender(ctx, result, message, error);
             });
-    connect(activeOtaClient, &LBclient::lbDisconnect, this,
-            [this, ctx]
-            (const QString& lbhost, const QString& message, const QModbusDevice::Error error){
-                if (!message.isEmpty()){
-                    emit eventOccurred(message);
-                    logPLC(ctx.name) << message << error;
-                }
+    connect(prcActiveOtaClient, &lbprocess::finished, this,
+            [this](int code){
+                logApp() << tr("disconnect, error code: ") << code;
                 emit firmwareFinished();
+                prcActiveOtaClient->deleteLater();
+            }
+            );
 
-                if (prcActiveOtaClient)
-                    prcActiveOtaClient->deleteLater();
-                if (activeOtaClient)
-                    activeOtaClient->deleteLater();
-            });
     prcActiveOtaClient->run(lbprocess::autoota);
 }
 
 void plcManager::startRestartAll(const plc::CommandContext &ctx)
 {
     debugApp()<<"plcManager::startRestartAll for"<<ctx.ipv6<<ctx.ipv6.scopeId();
-    LBclient *lbc = new LBclient (this);
-    if (!configureClientTransport(lbc, ctx)) return;
+    lbprocess *prc = new lbprocess(this);
+
+    if (!configureClientTransport(prc->getLBclient(), ctx)){
+        delete prc;
+        return;
+    }
     // lbc->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
-    lbc -> setMaxOtaTimeOutCount(AppSettings::getMaxFirmwareRetries());
-    lbprocess *prc = new lbprocess(this, lbc);
+    prc->getLBclient() -> setMaxOtaTimeOutCount(AppSettings::getMaxFirmwareRetries());
+
     prc->setNumOfVarRetries(AppSettings::getMaxConfigReadRetries());
     connect(prc, &lbprocess::outMessage, this, [this]
             (const QString& lbstr, const QString& message, const QModbusDevice::Error error){
                 emit eventOccurred(lbstr);
-            });
-    connect(lbc, &LBclient::lbDisconnect, this, [this, prc, ctx]
-            (const QString& lbhost, const QString& message, const QModbusDevice::Error error){
-                debugPLC()<<"plcManager::startRestartAll disconnect"<<message;
+            });    
+    connect(prc, &lbprocess::finished, this,
+            [prc, ctx, this](int code){
+                logApp() << tr("disconnect, error code: ") << code;
                 emit restartAllCompleted(ctx);
                 prc->deleteLater();
-            });
+            }
+            );
+
     prc->run(lbprocess::restartall);
 }
 
