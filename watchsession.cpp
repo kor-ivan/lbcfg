@@ -9,7 +9,10 @@ WatchSession::WatchSession(const plc::CommandContext &ctx, const QStringList &ar
     QStringList m_arg = {"get"};
     m_arg.append(arg);
     lbc = new LBclient(this, m_arg);
-    plcManager::instanse()->configureClientTransport(lbc, ctx);
+    if (!plcManager::instanse()->configureClientTransport(lbc, ctx)) {
+        delete lbc;
+        return;
+    }
     lbc->setTimeOut(t);
 
     connect(lbc, &LBclient::ExecuteCompletedJson, this, [this]

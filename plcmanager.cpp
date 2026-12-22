@@ -33,12 +33,11 @@ void plcManager::scanDevice(const plc::CommandContext &ctx)
             }
             );
     connect(lbproc, &lbprocess::scanCompleted, this,
-            [ctx, lbproc, this](const QMap<qsizetype, lbprocess::scaninfo>& scan){
+            [ctx, this](const QMap<qsizetype, lbprocess::scaninfo>& scan){
                 for (auto i = scan.begin(); i != scan.end(); ++i) {
                     debugPLC()<<i.key()<<i.value();
                 }
                 emit scanCompleted(ctx, scan);
-                // lbproc->deleteLater();
             }
             );
     lbproc->run(lbprocess::scan, {"sys.serial"});
@@ -49,7 +48,7 @@ void plcManager::requestConfig(const plc::CommandContext &ctx)
     logApp()<<QString(tr("Starting request config process for: %1; IF = %2; name = %3")).arg(ctx.ipv6str(), ctx.ipv6.scopeId(), ctx.name);
     LBclient *lbc = new LBclient(this, {"getconf"});
     if (!configureClientTransport(lbc, ctx)){
-        lbc->deleteLater();
+        delete lbc;
         return;
     }
     connect(lbc, &LBclient::ExecuteCompletedJson, this,
@@ -123,7 +122,10 @@ bool plcManager::startFirmware(const plc::CommandContext &ctx, const QString &fi
     emit firmwareStarted(ctx, startMessage);
     activeOtaClient = new LBclient(this, {lbkey});
     activeOtaClient -> setMaxOtaTimeOutCount(AppSettings::getMaxFirmwareRetries());
-    if (!configureClientTransport(activeOtaClient, ctx)) return false;
+    if (!configureClientTransport(activeOtaClient, ctx)) {
+        delete activeOtaClient;
+        return false;
+    }
     // activeOtaClient->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
     activeOtaClient->setOtaFilename(filePath);
     if (ctx.slot != -1)
@@ -170,6 +172,7 @@ void plcManager::startConf(const plc::CommandContext &ctx, const QString &yamlFi
 
     LBclient *lbc = new LBclient(this, {"conf"});
     if (!configureClientTransport(lbc, ctx)) {
+        delete lbc;
         return;
     }
 
@@ -296,7 +299,10 @@ void plcManager::startLog(const plc::CommandContext &ctx, const QString &flag, c
     activeLogClient = new LBclient (this, {"log", flag});
     if (ctx.slot!=-1)
         activeLogClient->setSlot(ctx.slot);
-    if (!configureClientTransport(activeLogClient, ctx)) return;
+    if (!configureClientTransport(activeLogClient, ctx)) {
+        delete activeLogClient;
+        return;
+    }
     // activeLogClient->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
 
     QPointer<QFile> logFile;
@@ -518,12 +524,10 @@ bool plcManager::configureClientTransport(LBclient *lbc, const plc::CommandConte
         }
         if (rtu.addr <= 0) {
             logApp() << tr("RTU: не задан адрес устройства. Сначала выполните поиск устройств.");
-            lbc->deleteLater();
             return false;
         }
 
         if (!ensureSerialPortAvailable(rtu.portName)) {
-            lbc->deleteLater();
             return false;
         }
 
@@ -543,7 +547,6 @@ bool plcManager::configureClientTransport(LBclient *lbc, const plc::CommandConte
                 logApp() << tr("Активный профиль RTU изменён на %1.").arg(DiscoverDockWidget::formatRtuProfile(*it));
             }
         } else {
-            lbc->deleteLater();
             logApp() << tr("Профиль RTU (%1) не найден в списке. Добавьте профиль в настройки. Операция прервана.").arg(requestedProfile);
             return false;
         }

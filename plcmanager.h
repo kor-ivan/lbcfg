@@ -81,7 +81,10 @@ public:
                             const QString &boxTitle,
                             F messageBuilder){
         LBclient *lbc = new LBclient(this, args);
-        if (!configureClientTransport(lbc, ctx)) return;
+        if (!configureClientTransport(lbc, ctx)) {
+            delete lbc;
+            return;
+        }
         // lbc->setTCPaddr(ctx.ipv6str(), port, ctx.ipv6.scopeId());
         if (ctx.isSlot()) lbc->setSlot(ctx.slot);
         connect(lbc, &LBclient::ExecuteCompleted, this,
