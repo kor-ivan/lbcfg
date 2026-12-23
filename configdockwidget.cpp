@@ -516,7 +516,7 @@ void ConfigDockWidget::onAddVariableToWatch(const QString &varName)
     WatchDockWidget* watch = nullptr;
     if (!watches.isEmpty())
     {
-        for (auto w : watches) {
+        for (auto w : std::as_const(watches)) {
             if (w->getPlcName() == currentPlc){
                 watch = w;
                 break;
