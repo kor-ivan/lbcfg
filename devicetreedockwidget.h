@@ -5,6 +5,7 @@
 #include <QTreeView>
 #include <QStandardItemModel>
 #include <QString>
+#include <QHash>
 #include "plcmanager.h"
 #include "firmwareanalyzer.h"
 
@@ -46,7 +47,19 @@ private:
         ModuleItemRole,
         VersionInfoRole,
         PlcUpToDateRole,
-        PathRole
+        PathRole,
+        TaskRootRole,
+        TaskItemRole,
+        ProgramItemRole,
+        TaskNumberRole,
+        TaskPeriodRole,
+        TaskMaxRunRole,
+        ProgramNumberRole,
+        ProgramEnabledRole,
+        ProgramFileRole,
+        ProgramPathRole,
+        ProgramEnableItemRole,
+        ProgramPathItemRole
     };
 
     plcManager *lbplc = nullptr;
@@ -56,10 +69,21 @@ private:
 
     bool m_firmwareLoaded = false;
     QString m_repositoryRoot;
+    QHash<QHostAddress, QString> m_pendingPaths;
     QStringList getMismatchedSlots(const QModelIndex &plcIndex) const;
     QStringList getIgnoreCPUslots(const QModelIndex &plcIndex, const QStringList &mismatched = {}) const;
 
     QStandardItem *findPlcRoot(const QHostAddress& ipv6);
+    QStandardItem *findTasksRoot(QStandardItem *plcRoot) const;
+    QStandardItem *createPlcRoot(const plc::CommandContext &ctx);
+    void setPlcRootName(QStandardItem *plcRoot, const QString &name);
+    void removeTasksRoot(QStandardItem *plcRoot);
+    void applyPathToRoot(QStandardItem *plcRoot, const QString &path);
+    void applyPendingPath(QStandardItem *plcRoot, const QHostAddress &ipv6);
+    void refreshRootToolTip(QStandardItem *plcRoot);
+    void refreshProgramPaths(QStandardItem *plcRoot);
+    QString programFullPath(const QStandardItem *plcRoot, const QString &file) const;
+    bool hasModuleChildren(const QStandardItem *plcRoot) const;
     QStandardItem *versionInfoItem(QStandardItem *moduleItem) const;
 
     bool ensureFirmwareRepository();

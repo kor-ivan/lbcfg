@@ -750,22 +750,49 @@ int ConfigDockWidget::isModifiedPages(bool allowCancel)
 
 void ConfigDockWidget::updateTasks()
 {
-    const auto &tasks = yamlParser->getTasks();
-    if (!tasks.isEmpty())
-        emit isTasksRecived(getCtxFromSelector(), yamlParser->getTasks());
+    if (!yamlParser)
+        return;
+
+    const QMap<quint32, QList<lbyaml::tasks>> tasks = yamlParser->getTasks();
+    const plc::CommandContext ctx = getCtxFromSelector();
+    if (ctx.ipv6.isNull())
+        return;
+
+    emit isTasksRecived(ctx, tasks);
 }
 
 void ConfigDockWidget::setCurrentFilePath(const QString &newPath)
 {
     currentFilePath = newPath;
-    emit pathChanged(getCtxFromSelector(), currentFilePath);
+    const plc::CommandContext ctx = getCtxFromSelector();
+    if (ctx.ipv6.isNull())
+        return;
+
+    const QString directoryPath = newPath.isEmpty()
+        ? QString()
+        : QFileInfo(newPath).absolutePath();
+    emit pathChanged(ctx, directoryPath);
 }
 
 plc::CommandContext ConfigDockWidget::getCtxFromSelector()
 {
+    if (!plcSelector || !lbplc)
+        return {};
+
     QStandardItemModel* model = qobject_cast<QStandardItemModel*>(plcSelector->model());
-    return lbplc->getctx(lbyaml::MacToIPv6(model->item(plcSelector->currentIndex(), 1)->text()),
-                         plcSelector->currentText());
+    if (!model)
+        return {};
+
+    const int row = plcSelector->currentIndex();
+    QStandardItem *macItem = model->item(row, 1);
+    if (!macItem)
+        return {};
+
+    const QString mac = macItem->text();
+    if (mac.isEmpty())
+        return {};
+
+    return lbplc->getctx(lbyaml::MacToIPv6(mac), plcSelector->currentText());
 }
 
 QAction *ConfigDockWidget::getConfigureAction() const

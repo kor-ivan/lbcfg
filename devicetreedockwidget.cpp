@@ -71,21 +71,23 @@ void DeviceTreeDockWidget::updateDevice(const plc::CommandContext &ctx, const QM
 
     // Если не нашли, создаем новый корень
     if (!plcRoot) {
-        plcRoot = new QStandardItem(ctx.name);
-        // plcRoot->setData(QVariant::fromValue(ctx.ipv6), Qt::UserRole);
-        plcRoot -> setData(QVariant::fromValue(ctx), ctxRole);
-        QFont rootFont = plcRoot->font();
-        rootFont.setBold(true);
-        rootFont.setPointSize(rootFont.pointSize());
-        plcRoot->setFont(rootFont);
+        plcRoot = createPlcRoot(ctx);
         treeModel->appendRow(plcRoot);
-        rootIndex = treeModel->index(treeModel->rowCount() - 1, 0);
-    }else{
-        plcRoot->removeRows(0, plcRoot->rowCount());
-        plcRoot->setText(ctx.name);
+        rootIndex = plcRoot->index();
+        applyPendingPath(plcRoot, ctx.ipv6);
+    } else {
+        // Обновляем только модули, сохраняя поддерево TASKS и PathRole.
+        for (int row = plcRoot->rowCount() - 1; row >= 0; --row) {
+            QStandardItem *child = plcRoot->child(row);
+            if (child && child->data(TaskRootRole).toBool())
+                continue;
+            plcRoot->removeRow(row);
+        }
+        setPlcRootName(plcRoot, ctx.name);
         rootIndex = plcRoot->index();
     }
 
+    QStandardItem *tasksRoot = findTasksRoot(plcRoot);
     bool allModulesMatch = true;
 
     // Итерируем по результатам сканирования
@@ -103,8 +105,11 @@ void DeviceTreeDockWidget::updateDevice(const plc::CommandContext &ctx, const QM
         col1->setFont(boldFont);
         if (info.master)
             col1->setText(col1->text() + " [MASTER]");
-        // Добавляем их в модель как одну строку
-        plcRoot->appendRow(col1);
+        // Добавляем их в модель как одну строку, сохраняя TASKS в конце.
+        if (tasksRoot)
+            plcRoot->insertRow(tasksRoot->row(), col1);
+        else
+            plcRoot->appendRow(col1);
         // Теперь добавляем подробности ВНУТРЬ (как подветки)
         col1->appendRow(new QStandardItem("MAC: " + info.mac));
 
@@ -384,6 +389,8 @@ QStringList DeviceTreeDockWidget::getIgnoreCPUslots(const QModelIndex &plcIndex,
 
     for (int row = 0; row < plcRoot->rowCount(); ++row) {
         QStandardItem *moduleItem = plcRoot->child(row);
+        if (!moduleItem || !moduleItem->data(ModuleItemRole).toBool())
+            continue;
         const QString moduleType = moduleItem->data(ModuleTypeRole).toString().trimmed();
         QString slotNumber = moduleItem->data(slotRole).toString();
         if (!mismatched.isEmpty() && !mismatched.contains(slotNumber))
@@ -482,11 +489,112 @@ void DeviceTreeDockWidget::updateRtuSettings(const plc::CommandContext &ctx)
 void DeviceTreeDockWidget::updateTask(const plc::CommandContext &ctx, const QMap<quint32, QList<lbyaml::tasks> > &tasksMap)
 {
     debugApp() << tr("New tasks recived for: ") << ctx.name << tr("size: ") << tasksMap.size();
+
+    if (ctx.ipv6.isNull()) {
+        debugApp() << tr("Tasks update skipped: invalid IPv6 address");
+        return;
+    }
+
+    QStandardItem *plcRoot = findPlcRoot(ctx.ipv6);
+    if (!plcRoot) {
+        // Пустая карта без существующего корня не создаёт новое дерево.
+        if (tasksMap.isEmpty())
+            return;
+
+        plcRoot = createPlcRoot(ctx);
+        treeModel->appendRow(plcRoot);
+        applyPendingPath(plcRoot, ctx.ipv6);
+    } else {
+        setPlcRootName(plcRoot, ctx.name);
+    }
+
+    removeTasksRoot(plcRoot);
+
+    QStandardItem *tasksRoot = nullptr;
+    if (!tasksMap.isEmpty()) {
+        tasksRoot = new QStandardItem(QStringLiteral("CYCLIC"));
+        tasksRoot->setData(true, TaskRootRole);
+        QFont tasksFont = tasksRoot->font();
+        tasksFont.setBold(true);
+        tasksRoot->setFont(tasksFont);
+
+        for (auto it = tasksMap.constBegin(); it != tasksMap.constEnd(); ++it) {
+            const quint32 taskNum = it.key();
+            const QList<lbyaml::tasks> &programs = it.value();
+
+            QStandardItem *taskItem = new QStandardItem(QStringLiteral("TASK %1").arg(taskNum));
+            taskItem->setData(true, TaskItemRole);
+            taskItem->setData(taskNum, TaskNumberRole);
+
+            if (!programs.isEmpty()) {
+                const lbyaml::tasks &first = programs.constFirst();
+                taskItem->setData(first.period, TaskPeriodRole);
+                taskItem->setData(first.maxrun, TaskMaxRunRole);
+                taskItem->setToolTip(tr("Period: %1 ms\nMax run: %2 ms")
+                                         .arg(first.period)
+                                         .arg(first.maxrun));
+            }
+
+            for (const lbyaml::tasks &program : programs) {
+                const QString file = program.prg.file;
+                QString displayName = QFileInfo(file).fileName();
+                if (displayName.isEmpty())
+                    displayName = file;
+
+                QString progText = QStringLiteral("PROG %1").arg(program.prg.num);
+                if (!displayName.isEmpty())
+                    progText += QStringLiteral(" - ") + displayName;
+
+                QStandardItem *programItem = new QStandardItem(progText);
+                programItem->setData(true, ProgramItemRole);
+                programItem->setData(program.prg.num, ProgramNumberRole);
+                programItem->setData(program.prg.enable, ProgramEnabledRole);
+                programItem->setData(file, ProgramFileRole);
+
+                QStandardItem *enableItem = new QStandardItem(
+                    QString(tr("Enable: %1"))
+                        .arg(program.prg.enable ? QStringLiteral("y")
+                                                : QStringLiteral("n")));
+                enableItem->setData(true, ProgramEnableItemRole);
+                programItem->appendRow(enableItem);
+
+                QStandardItem *pathItem = new QStandardItem();
+                pathItem->setData(true, ProgramPathItemRole);
+                programItem->appendRow(pathItem);
+
+                taskItem->appendRow(programItem);
+            }
+
+            tasksRoot->appendRow(taskItem);
+        }
+
+        plcRoot->appendRow(tasksRoot);
+        refreshProgramPaths(plcRoot);
+    }
+
+    treeView->expand(plcRoot->index());
+    if (tasksRoot)
+        treeView->expand(tasksRoot->index());
 }
 
 void DeviceTreeDockWidget::updatePath(const plc::CommandContext &ctx, const QString &path)
 {
     debugApp() << tr("New Path recived for: ") << ctx.name << tr(", path: ") << path;
+
+    if (ctx.ipv6.isNull()) {
+        debugApp() << tr("Path update skipped: invalid IPv6 address");
+        return;
+    }
+
+    QStandardItem *plcRoot = findPlcRoot(ctx.ipv6);
+    if (!plcRoot) {
+        // Корень ещё не создан — применим путь при его появлении.
+        m_pendingPaths.insert(ctx.ipv6, path);
+        return;
+    }
+
+    m_pendingPaths.remove(ctx.ipv6);
+    applyPathToRoot(plcRoot, path);
 }
 
 bool DeviceTreeDockWidget::loadFirmwareRepository(const QString &repositoryRoot)
@@ -702,7 +810,7 @@ void DeviceTreeDockWidget::updatePlcRootStatus(QStandardItem *plcRoot, bool allM
 {
     if (!plcRoot)
         return;
-    if (m_firmwareLoaded && allModulesMatch && plcRoot->rowCount() > 0) {
+    if (m_firmwareLoaded && allModulesMatch && hasModuleChildren(plcRoot)) {
         plcRoot->setBackground(QBrush(SoftGreen));
         plcRoot->setData(true, PlcUpToDateRole);
     } else {
@@ -761,6 +869,154 @@ QStandardItem *DeviceTreeDockWidget::findPlcRoot(const QHostAddress& ipv6)
             return item;
     }
     return nullptr;
+}
+
+QStandardItem *DeviceTreeDockWidget::findTasksRoot(QStandardItem *plcRoot) const
+{
+    if (!plcRoot)
+        return nullptr;
+
+    for (int row = 0; row < plcRoot->rowCount(); ++row) {
+        QStandardItem *child = plcRoot->child(row);
+        if (child && child->data(TaskRootRole).toBool())
+            return child;
+    }
+    return nullptr;
+}
+
+QStandardItem *DeviceTreeDockWidget::createPlcRoot(const plc::CommandContext &ctx)
+{
+    QStandardItem *plcRoot = new QStandardItem(ctx.name);
+    plcRoot->setData(QVariant::fromValue(ctx), ctxRole);
+    QFont rootFont = plcRoot->font();
+    rootFont.setBold(true);
+    rootFont.setPointSize(rootFont.pointSize());
+    plcRoot->setFont(rootFont);
+    return plcRoot;
+}
+
+void DeviceTreeDockWidget::setPlcRootName(QStandardItem *plcRoot, const QString &name)
+{
+    if (!plcRoot || name.isEmpty())
+        return;
+
+    if (plcRoot->text() != name)
+        plcRoot->setText(name);
+
+    plc::CommandContext storedCtx =
+        plcRoot->data(ctxRole).value<plc::CommandContext>();
+    if (storedCtx.name != name) {
+        storedCtx.name = name;
+        plcRoot->setData(QVariant::fromValue(storedCtx), ctxRole);
+    }
+}
+
+void DeviceTreeDockWidget::removeTasksRoot(QStandardItem *plcRoot)
+{
+    if (!plcRoot)
+        return;
+
+    for (int row = plcRoot->rowCount() - 1; row >= 0; --row) {
+        QStandardItem *child = plcRoot->child(row);
+        if (child && child->data(TaskRootRole).toBool())
+            plcRoot->removeRow(row);
+    }
+}
+
+void DeviceTreeDockWidget::applyPathToRoot(QStandardItem *plcRoot, const QString &path)
+{
+    if (!plcRoot)
+        return;
+
+    plcRoot->setData(path, PathRole);
+    refreshRootToolTip(plcRoot);
+    refreshProgramPaths(plcRoot);
+}
+
+void DeviceTreeDockWidget::applyPendingPath(QStandardItem *plcRoot, const QHostAddress &ipv6)
+{
+    if (!plcRoot)
+        return;
+
+    const auto it = m_pendingPaths.constFind(ipv6);
+    if (it == m_pendingPaths.constEnd())
+        return;
+
+    applyPathToRoot(plcRoot, it.value());
+    m_pendingPaths.remove(ipv6);
+}
+
+void DeviceTreeDockWidget::refreshRootToolTip(QStandardItem *plcRoot)
+{
+    if (!plcRoot)
+        return;
+
+    const QString path = plcRoot->data(PathRole).toString();
+    if (path.isEmpty()) {
+        plcRoot->setToolTip(QString());
+        return;
+    }
+    plcRoot->setToolTip(tr("Path: %1").arg(path));
+}
+
+void DeviceTreeDockWidget::refreshProgramPaths(QStandardItem *plcRoot)
+{
+    if (!plcRoot)
+        return;
+
+    QStandardItem *tasksRoot = findTasksRoot(plcRoot);
+    if (!tasksRoot)
+        return;
+
+    for (int taskRow = 0; taskRow < tasksRoot->rowCount(); ++taskRow) {
+        QStandardItem *taskItem = tasksRoot->child(taskRow);
+        if (!taskItem || !taskItem->data(TaskItemRole).toBool())
+            continue;
+
+        for (int progRow = 0; progRow < taskItem->rowCount(); ++progRow) {
+            QStandardItem *programItem = taskItem->child(progRow);
+            if (!programItem || !programItem->data(ProgramItemRole).toBool())
+                continue;
+
+            const QString file = programItem->data(ProgramFileRole).toString();
+            const QString fullPath = programFullPath(plcRoot, file);
+            programItem->setData(fullPath, ProgramPathRole);
+            programItem->setToolTip(fullPath);
+
+            for (int childRow = 0; childRow < programItem->rowCount(); ++childRow) {
+                QStandardItem *child = programItem->child(childRow);
+                if (child && child->data(ProgramPathItemRole).toBool())
+                    child->setText(tr("File: %1").arg(fullPath));
+            }
+        }
+    }
+}
+
+QString DeviceTreeDockWidget::programFullPath(const QStandardItem *plcRoot, const QString &file) const
+{
+    const QString rootPath = plcRoot ? plcRoot->data(PathRole).toString() : QString();
+
+    if (file.isEmpty())
+        return rootPath;
+    if (QDir::isAbsolutePath(file))
+        return QDir::cleanPath(file);
+    if (rootPath.isEmpty())
+        return QDir::cleanPath(file);
+
+    return QDir::cleanPath(QDir(rootPath).filePath(file));
+}
+
+bool DeviceTreeDockWidget::hasModuleChildren(const QStandardItem *plcRoot) const
+{
+    if (!plcRoot)
+        return false;
+
+    for (int row = 0; row < plcRoot->rowCount(); ++row) {
+        const QStandardItem *child = plcRoot->child(row);
+        if (child && child->data(ModuleItemRole).toBool())
+            return true;
+    }
+    return false;
 }
 
 // QString DeviceTreeDockWidget::toBold(const QString &text)
