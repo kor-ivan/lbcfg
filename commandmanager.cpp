@@ -54,7 +54,7 @@ WatchDockWidget *CommandManager::getActiveWatchDockWidget() const
     return activeWatchDockWidget.get();
 }
 
-void CommandManager::getUptimeAction(const plc::CommandContext &ctx, QMenu *menu)
+QAction *CommandManager::getUptimeAction(const plc::CommandContext &ctx, QMenu *menu)
 {
     QAction *getUptime = menu->addAction(tr("Время работы"));
     connect(getUptime, &QAction::triggered, this, [this, ctx]() {
@@ -63,9 +63,10 @@ void CommandManager::getUptimeAction(const plc::CommandContext &ctx, QMenu *menu
             return QString(tr("Время работы %1 %2 сек")).arg(ctx.displayName(), uptime);
         });
     });
+    return getUptime;
 }
 
-void CommandManager::getRestartAction(const plc::CommandContext &ctx, QMenu *menu)
+QAction *CommandManager::getRestartAction(const plc::CommandContext &ctx, QMenu *menu)
 {
     QAction *restart = menu->addAction(tr("Перезагрузить"));
     connect(restart, &QAction::triggered, this, [this, ctx]() {
@@ -73,14 +74,16 @@ void CommandManager::getRestartAction(const plc::CommandContext &ctx, QMenu *men
             return QString(tr("Команда на перезагрузку %1 отправлена")).arg(ctx.displayName());
         });
     });
+    return restart;
 }
 
-void CommandManager::getFlashAction(const plc::CommandContext &ctx, QMenu *menu)
+QAction *CommandManager::getFlashAction(const plc::CommandContext &ctx, QMenu *menu)
 {
     QAction *flash = menu->addAction(tr("Загрузить прошивку ..."));
     connect(flash, &QAction::triggered, this, [this, ctx](){
         emit requestFlash(ctx);
     });
+    return flash;
 }
 
 QAction *CommandManager::getConfAction() const
@@ -103,7 +106,7 @@ void CommandManager::setSaveAsAction(QAction *newSaveAsAction)
     saveAsAction = newSaveAsAction;
 }
 
-void CommandManager::getLogMenu(const plc::CommandContext &ctx, QMenu *parentMenu, const QString &text)
+QMenu *CommandManager::getLogMenu(const plc::CommandContext &ctx, QMenu *parentMenu, const QString &text)
 {
     QMenu *logMenu = parentMenu->addMenu(text);
     QAction *logAll = logMenu->addAction(tr("Запросить весь лог"));
@@ -133,6 +136,7 @@ void CommandManager::getLogMenu(const plc::CommandContext &ctx, QMenu *parentMen
             return;
         lbplc->startLog(ctx, "a", fileName);
     });
+    return logMenu;
 }
 
 QAction *CommandManager::getSaveAction() const

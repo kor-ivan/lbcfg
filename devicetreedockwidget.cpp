@@ -172,12 +172,15 @@ void DeviceTreeDockWidget::showContextMenu(const QPoint &pos)
     }
 
     QMenu menu(this);
+    const bool rootWithoutSlots = isRoot && !rootHasSlots(index);
+
     // --- Только для Устройства ---
     if (isRoot) {
         QAction *getConfigAction = menu.addAction(QString(tr("Запросить конфигурацию у %1")).arg(ctx.name));
         QFont font = getConfigAction->font();
         font.setBold(true);
         getConfigAction->setFont(font);
+        getConfigAction->setEnabled(!rootWithoutSlots);
         connect(getConfigAction, &QAction::triggered, this, [this, ctx]() {
             emit requestConfig(ctx);
         });
@@ -193,6 +196,7 @@ void DeviceTreeDockWidget::showContextMenu(const QPoint &pos)
         });
 
         QAction *restartAll = menu.addAction(tr("Перезагрузить все"));
+        restartAll->setEnabled(!rootWithoutSlots);
         connect(restartAll, &QAction::triggered, this,
                 [this, ctx](){
                     debugApp()<<tr("Перезагрузить все команда отправлена");
@@ -200,6 +204,7 @@ void DeviceTreeDockWidget::showContextMenu(const QPoint &pos)
                 });
 
         QAction *fsformat = menu.addAction(tr("Сбросить к заводским"));
+        fsformat->setEnabled(!rootWithoutSlots);
         connect(fsformat, &QAction::triggered, this, [this, ctx](){
             auto reply = QMessageBox::question(this,
                                                tr("Подтверждение сброса"),
@@ -214,6 +219,7 @@ void DeviceTreeDockWidget::showContextMenu(const QPoint &pos)
         });
 
         QAction *flashAll = menu.addAction(QString(tr("Прошить все модули %1")).arg(ctx.name));
+        flashAll->setEnabled(!rootWithoutSlots);
         connect(flashAll, &QAction::triggered, this, [this, ctx, index](){
             if (AppSettings::getFirmwareIgnoreCPU())
                 emit requestFlashAll(ctx, getIgnoreCPUslots(index));
@@ -233,6 +239,8 @@ void DeviceTreeDockWidget::showContextMenu(const QPoint &pos)
             if (need.isEmpty() && !index.data(PlcUpToDateRole).toBool())
                 flashAllNeed->setStatusTip(tr("Включена опция: Игнорировать процессорный модуль при групповой прошивке"));
         }
+        if (rootWithoutSlots)
+            flashAllNeed->setEnabled(false);
         connect(flashAllNeed, &QAction::triggered, this, [this, ctx, index, need](){
             emit requestFlashAll(ctx, need, false);
         });
@@ -251,11 +259,13 @@ void DeviceTreeDockWidget::showContextMenu(const QPoint &pos)
         }
 
         QAction *fboot = menu.addAction(QString(tr("Загрузить fboot в %1")).arg(ctx.name));
+        fboot->setEnabled(!rootWithoutSlots);
         connect(fboot, &QAction::triggered, this, [this, ctx](){
             emit requestFboot(ctx);
         });
 
         QAction *nofboot = menu.addAction(QString(tr("Удалить fboot в %1")).arg(ctx.name));
+        nofboot->setEnabled(!rootWithoutSlots);
         connect(nofboot, &QAction::triggered, this, [this, ctx]() {
             lbplc->lbc_executeCommand(ctx, {"nofboot"}, tr("Удалить fboot"), [ctx](const QStringList&) {
                 return QString(tr("Команда на удаление fboot %1 отправлена")).arg(ctx.displayName());
@@ -264,12 +274,20 @@ void DeviceTreeDockWidget::showContextMenu(const QPoint &pos)
     }
 
     menu.addSeparator();
-    CommandManager::instance()->getUptimeAction(ctx, &menu);
-    CommandManager::instance()->getRestartAction(ctx, &menu);
-    CommandManager::instance()->getFlashAction(ctx, &menu);
+    QAction *uptimeAction = CommandManager::instance()->getUptimeAction(ctx, &menu);
+    QAction *restartAction = CommandManager::instance()->getRestartAction(ctx, &menu);
+    QAction *flashAction = CommandManager::instance()->getFlashAction(ctx, &menu);
     menu.addSeparator();
 
-    CommandManager::instance()->getLogMenu(ctx, &menu);
+    QMenu *logMenu = CommandManager::instance()->getLogMenu(ctx, &menu);
+
+    if (rootWithoutSlots) {
+        uptimeAction->setEnabled(false);
+        restartAction->setEnabled(false);
+        flashAction->setEnabled(false);
+        logMenu->menuAction()->setEnabled(false);
+        logMenu->setEnabled(false);
+    }
 
     menu.exec(treeView->viewport()->mapToGlobal(pos));
 
@@ -869,6 +887,23 @@ QStandardItem *DeviceTreeDockWidget::findPlcRoot(const QHostAddress& ipv6)
             return item;
     }
     return nullptr;
+}
+
+bool DeviceTreeDockWidget::rootHasSlots(const QModelIndex &rootIndex) const
+{
+    if (!rootIndex.isValid())
+        return false;
+
+    QStandardItem *plcRoot = treeModel->itemFromIndex(rootIndex);
+    if (!plcRoot)
+        return false;
+
+    for (int row = 0; row < plcRoot->rowCount(); ++row) {
+        QStandardItem *child = plcRoot->child(row);
+        if (child && child->data(slotRole).isValid())
+            return true;
+    }
+    return false;
 }
 
 QStandardItem *DeviceTreeDockWidget::findTasksRoot(QStandardItem *plcRoot) const

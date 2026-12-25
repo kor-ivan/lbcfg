@@ -80,6 +80,7 @@ private:
     void removeTasksRoot(QStandardItem *plcRoot);
     void applyPathToRoot(QStandardItem *plcRoot, const QString &path);
     void applyPendingPath(QStandardItem *plcRoot, const QHostAddress &ipv6);
+    bool rootHasSlots(const QModelIndex &rootIndex) const;
     void refreshRootToolTip(QStandardItem *plcRoot);
     void refreshProgramPaths(QStandardItem *plcRoot);
     QString programFullPath(const QStandardItem *plcRoot, const QString &file) const;

@@ -29,17 +29,17 @@ public:
     QAction *getSaveAsAction() const;
     void setSaveAsAction(QAction *newSaveAsAction);
 
-    void getLogMenu(const plc::CommandContext &ctx, QMenu *parentMenu,
-                    const QString &text = tr("Запросить лог"));
+    QMenu *getLogMenu(const plc::CommandContext &ctx, QMenu *parentMenu,
+                      const QString &text = tr("Запросить лог"));
 
     QAction *getConfAction() const;
     void setConfAction(QAction *newConfAction);
 
     WatchDockWidget* getActiveWatchDockWidget() const;
 
-    void getUptimeAction (const plc::CommandContext &ctx, QMenu *menu);
-    void getRestartAction (const plc::CommandContext &ctx, QMenu *menu);
-    void getFlashAction (const plc::CommandContext &ctx, QMenu *menu);
+    QAction *getUptimeAction (const plc::CommandContext &ctx, QMenu *menu);
+    QAction *getRestartAction (const plc::CommandContext &ctx, QMenu *menu);
+    QAction *getFlashAction (const plc::CommandContext &ctx, QMenu *menu);
 
     firmwareAnalyzer *getFirmwareAnalyzer() const;
     void setFirmwareAnalyzer(firmwareAnalyzer *newFirmwareAnalyzer);
