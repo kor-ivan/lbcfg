@@ -68,6 +68,13 @@ ConfigDockWidget *MainWindowPrivate::CreateConfDockWidget(const QString &key, co
             tabBar->installEventFilter(q_ptr);
         }
 
+        QObject::connect(dock, &ConfigDockWidget::pathChanged,
+                CommandManager::instance(), &CommandManager::confPathChanged);
+
+        QObject::connect(dock, &ConfigDockWidget::isTasksRecived,
+                         CommandManager::instance(), &CommandManager::confIsTasksRecived);
+
+
         QObject::connect(dock, &QObject::destroyed, q_ptr, [this, key]() {
             debugApp() << "destroy ConfDockWidget: "<<key;
             configDocks.remove(key);
@@ -389,7 +396,8 @@ DeviceTreeDockWidget *MainWindow::createTreeDockWidget()
             });
     connect(p->treeDock, &DeviceTreeDockWidget::requestFboot, this, [this]
             (const plc::CommandContext &ctx){
-                QString filePath = QFileDialog::getOpenFileName(this, tr("Загрузить fboot ..."), "", tr("Fboot Files (*.fboot);;All Files (*)"));                if (!filePath.isEmpty()) {
+                QString filePath = QFileDialog::getOpenFileName(this, tr("Загрузить fboot ..."), "", tr("Fboot Files (*.fboot);;All Files (*)"));
+                if (!filePath.isEmpty()) {
                     p->lbplc->startFirmware(ctx, filePath,
                                             tr("Загрузка уже выполняется, дождитесь окончания"),
                                             QString(tr("Загрузка fboot в %1 ...")).arg(ctx.displayName()),
@@ -411,6 +419,12 @@ DeviceTreeDockWidget *MainWindow::createTreeDockWidget()
         p->treeDock->raise();
         p->treeDock->setFocus();
     });
+
+    connect(CommandManager::instance(), &CommandManager::requestUpdatePath,
+            p->treeDock, &DeviceTreeDockWidget::updatePath);
+
+    connect(CommandManager::instance(), &CommandManager::requestUpdateTask,
+            p->treeDock, &DeviceTreeDockWidget::updateTask);
 
     p->tabifyDockWidgetTo(p->treeDock, Qt::LeftDockWidgetArea);
 

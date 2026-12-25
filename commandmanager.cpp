@@ -39,6 +39,16 @@ void CommandManager::setFirmwareAnalyzer(firmwareAnalyzer* newFirmwareAnalyzer)
     m_firmwareAnalyzer = newFirmwareAnalyzer;
 }
 
+void CommandManager::confPathChanged(const plc::CommandContext &ctx, const QString &path)
+{
+    emit requestUpdatePath(ctx, path);
+}
+
+void CommandManager::confIsTasksRecived(const plc::CommandContext &ctx, const QMap<quint32, QList<lbyaml::tasks> > &tasksMap)
+{
+    emit requestUpdateTask(ctx, tasksMap);
+}
+
 WatchDockWidget *CommandManager::getActiveWatchDockWidget() const
 {
     return activeWatchDockWidget.get();

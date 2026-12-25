@@ -39,7 +39,9 @@ public:
 
 signals:
     // void getSaveFile();
-    void updateScan(const QString& ipv6, const QString& name);
+    // void updateScan(const QString& ipv6, const QString& name);
+    void pathChanged(const plc::CommandContext &ctx, const QString& path);
+    void isTasksRecived(const plc::CommandContext &ctx, const QMap<quint32, QList<lbyaml::tasks>>& tasksMap);
 
 private slots:
     void onTextChanged();
@@ -86,6 +88,10 @@ private:
     int isModifiedPages(bool allowCancel = false);
 
     QAction *confAction = nullptr;
+
+    void updateTasks();
+    void setCurrentFilePath(const QString &newPath);
+    plc::CommandContext getCtxFromSelector();
 };
 
 #endif // CONFIGDOCKWIDGET_H

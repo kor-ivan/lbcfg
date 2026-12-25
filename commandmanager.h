@@ -44,9 +44,14 @@ public:
     firmwareAnalyzer *getFirmwareAnalyzer() const;
     void setFirmwareAnalyzer(firmwareAnalyzer *newFirmwareAnalyzer);
 
+    void confPathChanged(const plc::CommandContext &ctx, const QString& path);
+    void confIsTasksRecived(const plc::CommandContext &ctx, const QMap<quint32, QList<lbyaml::tasks>>& tasksMap);
+
 signals:
     void activeConfDockWidgetChanged(ConfigDockWidget *newWidget);
     void requestFlash(const plc::CommandContext &ctx);
+    void requestUpdateTask(const plc::CommandContext &ctx, const QMap<quint32, QList<lbyaml::tasks>>& tasksMap);
+    void requestUpdatePath(const plc::CommandContext &ctx, const QString& path);
 
 private:
     CommandManager();

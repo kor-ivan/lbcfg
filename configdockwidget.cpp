@@ -175,6 +175,8 @@ void ConfigDockWidget::setConfig(const QString &yaml)
     yamlParser->setlbhost(plcName);
     // plcSelector->setCurrentIndex(-1); // Показываем подсказку при открытии нового файла
     plcSelector->blockSignals(false);
+
+    updateTasks();
 }
 
 // QString ConfigDockWidget::config() const
@@ -195,12 +197,13 @@ bool ConfigDockWidget::openFile(const QString &filePath)
     }
     QTextStream in(&file);
     setConfig(in.readAll());
-    currentFilePath = filePath;
+    setCurrentFilePath(filePath);
     if (yamlParser)
         yamlParser->deleteLater();
     yamlParser = new lbyaml(filePath, lbyaml::file, this);
     yamlParser->setlbhost(plcName);
     updateTitle();
+    updateTasks();
     return true;
 }
 
@@ -244,7 +247,7 @@ bool ConfigDockWidget::writeFile(const QString &filePath)
     }
     QTextStream out(&file);
     out << yamlPage->text();
-    currentFilePath = filePath;
+    setCurrentFilePath(filePath);
     originalYaml = yamlPage->text(); // Сбрасываем флаг модификации
     modified = false;
     plcName = QFileInfo(filePath).fileName();
@@ -335,7 +338,9 @@ QList<QAction *> ConfigDockWidget::activeTextActions() const
 void ConfigDockWidget::scrollToSelectedPlc(int index)
 {
     if (index < 0) return;
-    // Извлекаем сохраненную модель
+    yamlParser->setlbhost(plcSelector->currentText());
+    plcName = plcSelector->currentText();
+    updateTasks();
     switch (sidebarMenu->currentRow()) {
     case 0:{
         QStandardItemModel* model = qobject_cast<QStandardItemModel*>(plcSelector->model());
@@ -344,21 +349,13 @@ void ConfigDockWidget::scrollToSelectedPlc(int index)
         if (!lineData.isValid()) return;
         int targetLine = lineData.toInt();
         yamlPage->scrollToLine(targetLine);
-        yamlParser->setlbhost(plcSelector->currentText());
-        plcName = plcSelector->currentText();
     }
     break;
-    case 1:{
-        yamlParser->setlbhost(plcSelector->currentText());
-        plcName = plcSelector->currentText();
+    case 1:
         varPage->updateData(yamlParser);
-    }
     break;
-    case 2:{
-        yamlParser->setlbhost(plcSelector->currentText());
-        plcName = plcSelector->currentText();
+    case 2:
         devicePage->updateData(yamlParser);
-    }
     break;
     default:
         break;
@@ -749,6 +746,26 @@ int ConfigDockWidget::isModifiedPages(bool allowCancel)
         return QMessageBox::No;
     }
     return reply;
+}
+
+void ConfigDockWidget::updateTasks()
+{
+    const auto &tasks = yamlParser->getTasks();
+    if (!tasks.isEmpty())
+        emit isTasksRecived(getCtxFromSelector(), yamlParser->getTasks());
+}
+
+void ConfigDockWidget::setCurrentFilePath(const QString &newPath)
+{
+    currentFilePath = newPath;
+    emit pathChanged(getCtxFromSelector(), currentFilePath);
+}
+
+plc::CommandContext ConfigDockWidget::getCtxFromSelector()
+{
+    QStandardItemModel* model = qobject_cast<QStandardItemModel*>(plcSelector->model());
+    return lbplc->getctx(lbyaml::MacToIPv6(model->item(plcSelector->currentIndex(), 1)->text()),
+                         plcSelector->currentText());
 }
 
 QAction *ConfigDockWidget::getConfigureAction() const

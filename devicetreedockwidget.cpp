@@ -479,6 +479,16 @@ void DeviceTreeDockWidget::updateRtuSettings(const plc::CommandContext &ctx)
     }
 }
 
+void DeviceTreeDockWidget::updateTask(const plc::CommandContext &ctx, const QMap<quint32, QList<lbyaml::tasks> > &tasksMap)
+{
+    debugApp() << tr("New tasks recived for: ") << ctx.name << tr("size: ") << tasksMap.size();
+}
+
+void DeviceTreeDockWidget::updatePath(const plc::CommandContext &ctx, const QString &path)
+{
+    debugApp() << tr("New Path recived for: ") << ctx.name << tr(", path: ") << path;
+}
+
 bool DeviceTreeDockWidget::loadFirmwareRepository(const QString &repositoryRoot)
 {
     // m_firmwareAnalyzer->setPath(

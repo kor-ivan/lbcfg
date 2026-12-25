@@ -22,6 +22,8 @@ public:
     // void editFirmwareRepository();
     void reloadFirmwareRepositoryFromSettings();
     void updateRtuSettings(const plc::CommandContext &ctx);
+    void updateTask(const plc::CommandContext &ctx, const QMap<quint32, QList<lbyaml::tasks>>& tasksMap);
+    void updatePath(const plc::CommandContext &ctx, const QString& path);
 
 signals:
     void requestConfig(const plc::CommandContext &ctx);
@@ -43,7 +45,8 @@ private:
         InstalledVersionRole,
         ModuleItemRole,
         VersionInfoRole,
-        PlcUpToDateRole
+        PlcUpToDateRole,
+        PathRole
     };
 
     plcManager *lbplc = nullptr;
