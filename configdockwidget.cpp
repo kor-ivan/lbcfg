@@ -10,6 +10,10 @@
 #include <QScrollBar>
 #include <QFrame>
 #include <QIcon>
+#include <QMenu>
+#include <QToolButton>
+#include <QActionGroup>
+#include <QTimer>
 #include <QMessageBox>
 #include <QFileDialog>
 #include <QStandardPaths>
@@ -115,7 +119,7 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
         "QWidget#sidebar {"
         "   background-color: #f5f5f5;"
         "}"
-        "QWidget#sidebar QPushButton {"
+        "QWidget#sidebar QPushButton, QWidget#sidebar QToolButton {"
         "   border: none;"
         "   border-radius: 4px;"
         "   padding: 8px 6px;"
@@ -123,12 +127,23 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
         "   color: #333333;"
         "   background-color: transparent;"
         "}"
-        "QWidget#sidebar QPushButton:hover {"
+        "QWidget#sidebar QPushButton:hover, QWidget#sidebar QToolButton:hover {"
         "   background-color: #e5e5e5;"
         "}"
-        "QWidget#sidebar QPushButton:pressed {"
+        "QWidget#sidebar QPushButton:pressed, QWidget#sidebar QToolButton:pressed {"
         "   background-color: #0078d7;"
         "   color: white;"
+        "}"
+        "QWidget#sidebar QToolButton {"
+        "   padding-right: 22px;"
+        "}"
+        "QWidget#sidebar QToolButton::menu-indicator {"
+        "   image: url(:/icons/arrow_right.svg);"
+        "   subcontrol-origin: padding;"
+        "   subcontrol-position: center right;"
+        "   right: 8px;"
+        "   width: 8px;"
+        "   height: 12px;"
         "}"
         );
     QVBoxLayout *sidebarLayout = new QVBoxLayout(sidebar);
@@ -140,6 +155,16 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
     separator->setFixedHeight(1);
     separator->setStyleSheet("background-color: #d0d0d0;");
     sidebarLayout->addWidget(separator);
+
+    programMenu = new QMenu(this);
+    programMenu->setToolTipsVisible(true);
+    progButton = new QToolButton(sidebar);
+    progButton->setText(tr("Prog"));
+    progButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    progButton->setPopupMode(QToolButton::InstantPopup);
+    progButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    progButton->setMenu(programMenu);
+    progButton->setToolTip(tr("Выбрать программу"));
 
     buildButton = new QPushButton(QIcon(QStringLiteral(":/icons/build.svg")),
                                   tr("Build"), sidebar);
@@ -158,6 +183,7 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
     uploadAllButton->setIconSize(QSize(20, 20));
     uploadAllButton->setToolTip(tr("Загрузить все программы"));
 
+    sidebarLayout->addWidget(progButton);
     sidebarLayout->addWidget(buildButton);
     sidebarLayout->addWidget(buildAllButton);
     sidebarLayout->addWidget(uploadButton);
@@ -177,14 +203,26 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
 
     connect(configButton, &QPushButton::clicked, this, &ConfigDockWidget::onConfigureClicked);
 
-    connect(buildButton, &QPushButton::clicked, this, []() {
-        debugApp() << "Build button pressed";
+    programRefreshTimer = new QTimer(this);
+    programRefreshTimer->setSingleShot(true);
+    programRefreshTimer->setInterval(300);
+    connect(programRefreshTimer, &QTimer::timeout,
+            this, &ConfigDockWidget::refreshPrograms);
+    connect(programMenu, &QMenu::aboutToShow, this, [this]() {
+        refreshPrograms();
+    });
+    connect(buildButton, &QPushButton::clicked, this, [this]() {
+        debugApp() << "Build button pressed"
+                   << (selectedProg >= 0 ? QStringLiteral("prg%1").arg(selectedProg)
+                                         : QStringLiteral("(no program)"));
     });
     connect(buildAllButton, &QPushButton::clicked, this, []() {
         debugApp() << "BuildAll button pressed";
     });
-    connect(uploadButton, &QPushButton::clicked, this, []() {
-        debugApp() << "Upload button pressed";
+    connect(uploadButton, &QPushButton::clicked, this, [this]() {
+        debugApp() << "Upload button pressed"
+                   << (selectedProg >= 0 ? QStringLiteral("prg%1").arg(selectedProg)
+                                         : QStringLiteral("(no program)"));
     });
     connect(uploadAllButton, &QPushButton::clicked, this, []() {
         debugApp() << "UploadAll button pressed";
@@ -219,6 +257,7 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
     // Устанавливаем дефолтную страницу (YAML) при запуске
     sidebarMenu->setCurrentRow(0);
     yamlParser = new lbyaml(QString(), lbyaml::data, this);
+    refreshPrograms();
 }
 
 void ConfigDockWidget::setConfig(const QString &yaml)
@@ -246,6 +285,7 @@ void ConfigDockWidget::setConfig(const QString &yaml)
     plcSelector->blockSignals(false);
 
     updateTasks();
+    refreshPrograms();
 }
 
 // QString ConfigDockWidget::config() const
@@ -273,6 +313,7 @@ bool ConfigDockWidget::openFile(const QString &filePath)
     yamlParser->setlbhost(plcName);
     updateTitle();
     updateTasks();
+    refreshPrograms();
     return true;
 }
 
@@ -334,6 +375,8 @@ void ConfigDockWidget::onTextChanged()
         // setWindowTitle(QString("Конфигурация: %1").arg(plcName));
     }
     updateTitle();
+    if (programRefreshTimer)
+        programRefreshTimer->start();
 }
 
 
@@ -410,6 +453,7 @@ void ConfigDockWidget::scrollToSelectedPlc(int index)
     yamlParser->setlbhost(plcSelector->currentText());
     plcName = plcSelector->currentText();
     updateTasks();
+    refreshPrograms();
     switch (sidebarMenu->currentRow()) {
     case 0:{
         QStandardItemModel* model = qobject_cast<QStandardItemModel*>(plcSelector->model());
@@ -828,6 +872,147 @@ void ConfigDockWidget::updateTasks()
         return;
 
     emit isTasksRecived(ctx, tasks);
+}
+
+QList<ConfigDockWidget::ProgramInfo> ConfigDockWidget::collectPrograms() const
+{
+    QList<ProgramInfo> result;
+    if (!yamlPage || !plcSelector)
+        return result;
+
+    const QString host = plcSelector->currentText();
+    if (host.isEmpty())
+        return result;
+
+    lbyaml yaml(yamlPage->text(), lbyaml::data);
+    yaml.setlbhost(host);
+
+    const QMap<quint32, QList<lbyaml::tasks>> tasks = yaml.getTasks();
+    QMap<int, ProgramInfo> byNumber;
+    for (auto it = tasks.cbegin(); it != tasks.cend(); ++it) {
+        const QString taskName = (it.key() == lbyaml::OnStopTaskKey)
+            ? QStringLiteral("on_stop")
+            : QStringLiteral("task%1").arg(it.key());
+        for (const lbyaml::tasks &task : it.value()) {
+            const int num = static_cast<int>(task.prg.num);
+            auto found = byNumber.find(num);
+            if (found == byNumber.end()) {
+                ProgramInfo info;
+                info.number = num;
+                info.enabled = task.prg.enable;
+                info.file = task.prg.file;
+                info.tasks.append(taskName);
+                byNumber.insert(num, info);
+            } else {
+                found->enabled = found->enabled || task.prg.enable;
+                if (found->file.isEmpty())
+                    found->file = task.prg.file;
+                if (!found->tasks.contains(taskName))
+                    found->tasks.append(taskName);
+            }
+        }
+    }
+    return byNumber.values();
+}
+
+void ConfigDockWidget::refreshPrograms()
+{
+    if (!yamlPage || !plcSelector || !buildButton || !uploadButton)
+        return;
+
+    const QList<ProgramInfo> programs = collectPrograms();
+    const bool hasPrograms = !programs.isEmpty();
+
+    for (QWidget *button : {static_cast<QWidget *>(progButton),
+                            static_cast<QWidget *>(buildButton),
+                            static_cast<QWidget *>(buildAllButton),
+                            static_cast<QWidget *>(uploadButton),
+                            static_cast<QWidget *>(uploadAllButton)}) {
+        if (button)
+            button->setEnabled(hasPrograms);
+    }
+
+    bool stillAvailable = false;
+    for (const ProgramInfo &p : programs) {
+        if (p.number == selectedProg) {
+            stillAvailable = true;
+            break;
+        }
+    }
+
+    if (!stillAvailable) {
+        selectedProg = -1;
+        for (const ProgramInfo &p : programs) {
+            if (p.enabled) {
+                selectedProg = p.number;
+                break;
+            }
+        }
+        if (selectedProg < 0 && !programs.isEmpty())
+            selectedProg = programs.first().number;
+    }
+
+    updateProgramLabels();
+    rebuildProgramMenu(programs);
+}
+
+void ConfigDockWidget::rebuildProgramMenu(const QList<ProgramInfo> &programs)
+{
+    if (!programMenu)
+        return;
+
+    programMenu->clear();
+    if (programActionGroup) {
+        programActionGroup->deleteLater();
+        programActionGroup = nullptr;
+    }
+    programActionGroup = new QActionGroup(programMenu);
+    programActionGroup->setExclusive(true);
+
+    if (programs.isEmpty()) {
+        QAction *empty = programMenu->addAction(tr("Программы не найдены"));
+        empty->setEnabled(false);
+        return;
+    }
+
+    for (const ProgramInfo &p : programs) {
+        QString label = QStringLiteral("prg%1").arg(p.number);
+        if (!p.file.isEmpty())
+            label += QStringLiteral(" — ") + QFileInfo(p.file).fileName();
+        if (!p.enabled)
+            label += QStringLiteral(" ") + tr("(disabled)");
+
+        QAction *action = programMenu->addAction(label);
+        action->setCheckable(true);
+        action->setData(p.number);
+        action->setToolTip(tr("Файл: %1\nЗадачи: %2")
+                               .arg(p.file.isEmpty() ? tr("не задан") : p.file,
+                                    p.tasks.join(QStringLiteral(", "))));
+        programActionGroup->addAction(action);
+        action->setChecked(p.number == selectedProg);
+
+        const int num = p.number;
+        connect(action, &QAction::triggered, this, [this, num]() {
+            selectedProg = num;
+            updateProgramLabels();
+            debugApp() << "Selected program:" << QStringLiteral("prg%1").arg(num);
+        });
+    }
+}
+
+void ConfigDockWidget::updateProgramLabels()
+{
+    if (selectedProg >= 0) {
+        buildButton->setText(tr("Build [prg%1]").arg(selectedProg));
+        uploadButton->setText(tr("Upload [prg%1]").arg(selectedProg));
+        if (progButton)
+            progButton->setToolTip(tr("Выбрать программу (выбрана prg%1)").arg(selectedProg));
+    } else {
+        buildButton->setText(tr("Build"));
+        uploadButton->setText(tr("Upload"));
+        if (progButton)
+            progButton->setToolTip(tr("Выбрать программу"));
+    }
 }
 
 void ConfigDockWidget::setCurrentFilePath(const QString &newPath)

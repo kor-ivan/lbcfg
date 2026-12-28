@@ -15,6 +15,10 @@
 #include "deviceview.h"
 
 class MainWindow;
+class QTimer;
+class QToolButton;
+class QMenu;
+class QActionGroup;
 class ConfigDockWidget : public QDockWidget
 {
     Q_OBJECT
@@ -71,10 +75,15 @@ private:
 
     QComboBox *plcSelector = nullptr;
     QPushButton *configButton = nullptr;
+    QToolButton *progButton = nullptr;
+    QMenu *programMenu = nullptr;
+    QActionGroup *programActionGroup = nullptr;
+    QTimer *programRefreshTimer = nullptr;
     QPushButton *buildButton = nullptr;
     QPushButton *buildAllButton = nullptr;
     QPushButton *uploadButton = nullptr;
     QPushButton *uploadAllButton = nullptr;
+    int selectedProg = -1;
     QString originalYaml;
     bool modified = false;
     QString plcName;
@@ -96,6 +105,17 @@ private:
     void updateTasks();
     void setCurrentFilePath(const QString &newPath);
     plc::CommandContext getCtxFromSelector();
+
+    struct ProgramInfo {
+        int number = 0;
+        bool enabled = false;
+        QString file;
+        QStringList tasks;
+    };
+    QList<ProgramInfo> collectPrograms() const;
+    void refreshPrograms();
+    void rebuildProgramMenu(const QList<ProgramInfo> &programs);
+    void updateProgramLabels();
 };
 
 #endif // CONFIGDOCKWIDGET_H
