@@ -3,7 +3,7 @@
 
 #include <QObject>
 #include <QPointer>
-#include "configdockwidget.h"
+#include "documentdockwidget.h"
 #include "watchdockwidget.h"
 #include "firmwareanalyzer.h"
 
@@ -18,9 +18,9 @@ public:
         return &inst;
     }
 
-    ConfigDockWidget* getActiveConfDockWidget() const;
-    bool isNullActiveConfDockWidget() const;
-    void resetActiveConfDockWidget();
+    DocumentDockWidget* getActiveDocument() const;
+    bool isNullActiveDocument() const;
+    void resetActiveDocument(DocumentDockWidget *document);
     void checkDockWidget(QDockWidget *dock);
 
     QAction *getSaveAction() const;
@@ -48,7 +48,7 @@ public:
     void confIsTasksRecived(const plc::CommandContext &ctx, const QMap<quint32, QList<lbyaml::tasks>>& tasksMap);
 
 signals:
-    void activeConfDockWidgetChanged(ConfigDockWidget *newWidget);
+    void activeDocumentChanged(DocumentDockWidget *newWidget);
     void requestFlash(const plc::CommandContext &ctx);
     void requestUpdateTask(const plc::CommandContext &ctx, const QMap<quint32, QList<lbyaml::tasks>>& tasksMap);
     void requestUpdatePath(const plc::CommandContext &ctx, const QString& path);
@@ -59,7 +59,7 @@ private:
     CommandManager(const CommandManager&) = delete;
     CommandManager& operator=(const CommandManager&) = delete;
     plcManager *lbplc = nullptr;
-    QPointer<ConfigDockWidget> activeConfDockWidget = nullptr;
+    QPointer<DocumentDockWidget> activeDocument = nullptr;
     QPointer<WatchDockWidget> activeWatchDockWidget = nullptr;
 
     QAction *saveAction = nullptr;

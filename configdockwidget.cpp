@@ -23,7 +23,7 @@
 
 
 ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
-    : QDockWidget(QString(tr("Конфигурация: %1")).arg(name), parent),
+    : DocumentDockWidget(QString(tr("Конфигурация: %1")).arg(name), parent),
     lbplc(plcManager::instanse()),
     p_mainWindow(parent)
 {
@@ -228,7 +228,7 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
             this, &ConfigDockWidget::scrollToSelectedPlc);
 
     confAction = new QAction(QString(tr("Сконфигурировать %1"))
-                                 .arg(getPlcName()), this);
+                                 .arg(plcName), this);
     connect(confAction, &QAction::triggered, this, [this](){
         onConfigureClicked();
     });
@@ -433,7 +433,7 @@ void ConfigDockWidget::onConfigureClicked()
         lbplc->startConf(lbplc->getctx(lbyaml::MacToIPv6(mac), currentSelected), currentFilePath);
 }
 
-QList<QAction *> ConfigDockWidget::activeTextActions() const
+QList<QAction *> ConfigDockWidget::textActions() const
 {
     if (yamlPage) {
         return yamlPage->textActions();
@@ -540,6 +540,11 @@ void ConfigDockWidget::closeEvent(QCloseEvent *event)
 
 
 QString ConfigDockWidget::getPlcName() const
+{
+    return plcName;
+}
+
+QString ConfigDockWidget::displayName() const
 {
     return plcName;
 }

@@ -1,5 +1,6 @@
 #include "commandmanager.h"
 #include <QApplication>
+#include "configdockwidget.h"
 #include "logmanager.h"
 #include "qmenu.h"
 #include <QFileDialog>
@@ -151,12 +152,13 @@ void CommandManager::setSaveAction(QAction *newSaveAction)
 
 void CommandManager::checkDockWidget(QDockWidget *dock)
 {
-    ConfigDockWidget *configDock = qobject_cast<ConfigDockWidget*>(dock);
-    if (configDock) {
-        debugApp() << tr("Выбран ConfigDockWidget: ") << configDock;
-        activeConfDockWidget = configDock;
-        confAction = configDock->getConfigureAction();
-        emit activeConfDockWidgetChanged(configDock);
+    DocumentDockWidget *documentDock = qobject_cast<DocumentDockWidget*>(dock);
+    if (documentDock) {
+        debugApp() << tr("Выбран документ: ") << documentDock;
+        activeDocument = documentDock;
+        ConfigDockWidget *configDock = qobject_cast<ConfigDockWidget*>(documentDock);
+        confAction = configDock ? configDock->getConfigureAction() : nullptr;
+        emit activeDocumentChanged(documentDock);
     }
     WatchDockWidget *watchDock = qobject_cast<WatchDockWidget*>(dock);
     if (watchDock){
@@ -166,21 +168,23 @@ void CommandManager::checkDockWidget(QDockWidget *dock)
 }
 
 
-ConfigDockWidget *CommandManager::getActiveConfDockWidget() const
+DocumentDockWidget *CommandManager::getActiveDocument() const
 {
-    return activeConfDockWidget.get();
+    return activeDocument.get();
 }
 
-bool CommandManager::isNullActiveConfDockWidget() const
+bool CommandManager::isNullActiveDocument() const
 {
-    if (!activeConfDockWidget)
-        return true;
-    return false;
+    return activeDocument.isNull();
 }
 
-void CommandManager::resetActiveConfDockWidget()
+void CommandManager::resetActiveDocument(DocumentDockWidget *document)
 {
-    activeConfDockWidget.clear();
-    emit activeConfDockWidgetChanged(nullptr);
+    if (activeDocument && activeDocument != document)
+        return;
+
+    activeDocument.clear();
+    confAction.clear();
+    emit activeDocumentChanged(nullptr);
 }
 

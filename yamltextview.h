@@ -5,6 +5,7 @@
 #include <QTextEdit>
 
 class YamlHighlighter;
+class QAction;
 
 class yamlTextView : public QWidget
 {
@@ -27,9 +28,19 @@ protected:
 
 private:
     void showCustomContextMenu(const QPoint &pos);
+    void createTextActions();
+    void updateTextActionsState() const;
     QTextEdit *editor = nullptr;
     YamlHighlighter *highlighter = nullptr;
     QAction *toggleCommentAction = nullptr;
+    QAction *undoAction = nullptr;
+    QAction *redoAction = nullptr;
+    QAction *cutAction = nullptr;
+    QAction *copyAction = nullptr;
+    QAction *pasteAction = nullptr;
+    QAction *deleteAction = nullptr;
+    QAction *selectAllAction = nullptr;
+    QList<QAction*> persistentTextActions;
     void toggleComment();
 };
 

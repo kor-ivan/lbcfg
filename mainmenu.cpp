@@ -1,5 +1,6 @@
 #include "mainmenu.h"
 #include "commandmanager.h"
+#include "configdockwidget.h"
 #include <QApplication>
 #include <QMessageBox>
 #include "mainwindow.h"
@@ -25,11 +26,11 @@ MainMenu::MainMenu(MainWindow *mainWindow)
     initPlcMenu(p_menuBar);
     initHelpMenu(p_menuBar);
 
-    connect(CommandManager::instance(), &CommandManager::activeConfDockWidgetChanged,
+    connect(CommandManager::instance(), &CommandManager::activeDocumentChanged,
             this, &MainMenu::updateMenuState);
 }
 
-void MainMenu::updateMenuState(ConfigDockWidget *activeWidget)
+void MainMenu::updateMenuState(DocumentDockWidget *activeWidget)
 {
     if (!activeWidget){
         saveAction->setEnabled(false);
@@ -38,11 +39,11 @@ void MainMenu::updateMenuState(ConfigDockWidget *activeWidget)
         saveAsAction->setText(tr("Сохранить &как..."));
         return;
     }
-    QString plcName = activeWidget->getPlcName();
+    const QString name = activeWidget->displayName();
     saveAction->setEnabled(true);
-    saveAction->setText(QString(tr("&Сохранить %1")).arg(plcName));
+    saveAction->setText(QString(tr("&Сохранить %1")).arg(name));
     saveAsAction->setEnabled(true);
-    saveAsAction->setText(QString(tr("Сохранить %1 &как...")).arg(plcName));
+    saveAsAction->setText(QString(tr("Сохранить %1 &как...")).arg(name));
 }
 
 void MainMenu::initFileMenu(QMenuBar *menuBar)
@@ -60,19 +61,17 @@ void MainMenu::initFileMenu(QMenuBar *menuBar)
     saveAction = fileMenu->addAction(tr("&Сохранить"));
     saveAction->setShortcut(QKeySequence::Save);
     saveAction->setEnabled(false);
-    connect(saveAction, &QAction::triggered, [](){
-        if (!CommandManager::instance()->isNullActiveConfDockWidget())
-            CommandManager::instance()->
-                getActiveConfDockWidget()->saveFile();
+    connect(saveAction, &QAction::triggered, this, [](){
+        if (DocumentDockWidget *document = CommandManager::instance()->getActiveDocument())
+            document->saveFile();
     });
     CommandManager::instance()->setSaveAction(saveAction);
 
     saveAsAction = fileMenu->addAction(tr("Сохранить &как..."));
     saveAsAction->setEnabled(false);
-    connect(saveAsAction, &QAction::triggered, [](){
-        if (!CommandManager::instance()->isNullActiveConfDockWidget())
-            CommandManager::instance()->
-                getActiveConfDockWidget()->saveFileAs();
+    connect(saveAsAction, &QAction::triggered, this, [](){
+        if (DocumentDockWidget *document = CommandManager::instance()->getActiveDocument())
+            document->saveFileAs();
     });
     CommandManager::instance()->setSaveAsAction(saveAsAction);
 
@@ -396,7 +395,8 @@ void MainMenu::onViewMenuAboutToShow()
     discAct->setChecked(p_mainWindow->getDiscoverDock() && p_mainWindow->getDiscoverDock()->isVisible());
     logAct->setChecked(p_mainWindow->getLogDock() && p_mainWindow->getLogDock()->isVisible());
 
-    for (QAction *action : watchMenu->actions()) {
+    auto watchActions = watchMenu->actions();
+    for (QAction *action : std::as_const(watchActions)) {
         if (action != createWatch) {
             watchMenu->removeAction(action);
             action->deleteLater(); // Безопасное удаление из памяти Qt
@@ -433,7 +433,7 @@ void MainMenu::onViewMenuAboutToShow()
             QAction *docAct = confMenu->addAction(dock->getPlcName());
 
             // Если этот файл сейчас редактируется (активен) — ставим галочку
-            if (CommandManager::instance()->getActiveConfDockWidget() == dock) {
+            if (CommandManager::instance()->getActiveDocument() == dock) {
                 docAct->setCheckable(true);
                 docAct->setChecked(true);
             }
@@ -481,7 +481,7 @@ void MainMenu::onPlcMenuAboutToShow()
     });
 
     QAction *confAction = CommandManager::instance()->getConfAction();
-    ConfigDockWidget *active = CommandManager::instance()->getActiveConfDockWidget();
+    DocumentDockWidget *active = CommandManager::instance()->getActiveDocument();
     if (confAction && active){
 
         // confAction->setText(QString("Сконфигурировать %1")
@@ -535,8 +535,8 @@ void MainMenu::onPlcMenuAboutToShow()
 QList<QAction *> MainMenu::activeTextActions() const
 {
     // Запрашиваем у Медиатора просто активный виджет
-    ConfigDockWidget *active = CommandManager::instance()->getActiveConfDockWidget();
+    DocumentDockWidget *active = CommandManager::instance()->getActiveDocument();
     if (!active) return QList<QAction*>();
 
-    return active->activeTextActions();
+    return active->textActions();
 }

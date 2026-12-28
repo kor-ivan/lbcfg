@@ -3,7 +3,7 @@
 
 #include <QObject>
 #include <QMenuBar>
-#include "configdockwidget.h"
+#include "documentdockwidget.h"
 // #include "mainwindow.h"
 
 class MainWindow;
@@ -14,7 +14,7 @@ public:
     explicit MainMenu(MainWindow *mainWindow = nullptr);
     virtual ~MainMenu() = default;
 
-    void updateMenuState(ConfigDockWidget *activeWidget);
+    void updateMenuState(DocumentDockWidget *activeWidget);
 
 signals:
     void openFileRequested();

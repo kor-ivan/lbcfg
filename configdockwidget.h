@@ -1,7 +1,6 @@
 #ifndef CONFIGDOCKWIDGET_H
 #define CONFIGDOCKWIDGET_H
 
-#include <QDockWidget>
 #include <QTextEdit>
 #include <QComboBox>
 #include <QPushButton>
@@ -10,6 +9,7 @@
 #include <QStackedWidget>
 #include <QTableView>
 #include "plcmanager.h"
+#include "documentdockwidget.h"
 #include "yamltextview.h"
 #include "varview.h"
 #include "deviceview.h"
@@ -18,7 +18,7 @@ class MainWindow;
 class QToolButton;
 class QMenu;
 class QActionGroup;
-class ConfigDockWidget : public QDockWidget
+class ConfigDockWidget : public DocumentDockWidget
 {
     Q_OBJECT
 public:
@@ -26,17 +26,18 @@ public:
                               MainWindow *parent = nullptr);
 
     // QString config() const;
-    bool isModified() const;
+    bool isModified() const override;
     void setConfig(const QString &yaml);
     bool openFile(const QString &filePath);
-    bool saveFile();
-    bool saveFileAs();
+    bool saveFile() override;
+    bool saveFileAs() override;
 
     QString getCurrentFilePath() const;
     QString getPlcName() const;
+    QString displayName() const override;
 
     void onConfigureClicked();
-    QList<QAction*> activeTextActions() const;
+    QList<QAction*> textActions() const override;
 
     QAction *getConfigureAction() const;
 

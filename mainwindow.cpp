@@ -75,10 +75,10 @@ ConfigDockWidget *MainWindowPrivate::CreateConfDockWidget(const QString &key, co
                          CommandManager::instance(), &CommandManager::confIsTasksRecived);
 
 
-        QObject::connect(dock, &QObject::destroyed, q_ptr, [this, key]() {
+        QObject::connect(dock, &QObject::destroyed, q_ptr, [this, key, dock]() {
             debugApp() << "destroy ConfDockWidget: "<<key;
             configDocks.remove(key);
-            CommandManager::instance()->resetActiveConfDockWidget();
+            CommandManager::instance()->resetActiveDocument(dock);
             // Если это был последний док, разрываем соединение
             if (configDocks.isEmpty() && scanConnection) {
                 QObject::disconnect(scanConnection);
