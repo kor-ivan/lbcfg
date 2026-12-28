@@ -7,10 +7,33 @@
 #include <QBrush>
 #include <QColor>
 #include <QStatusBar>
+#include <QIcon>
+#include <QStyle>
 #include "logmanager.h"
 #include "commandmanager.h"
 #include "appsettings.h"
 #include "mainwindow.h"
+
+namespace {
+
+QIcon fullColorIcon(const QIcon &source)
+{
+    QIcon result;
+    const QList<int> sizes = {16, 20, 24, 32, 48};
+    for (int side : sizes) {
+        const QPixmap pixmap = source.pixmap(side, side, QIcon::Normal, QIcon::Off);
+        if (pixmap.isNull())
+            continue;
+        for (QIcon::Mode mode : {QIcon::Normal, QIcon::Disabled,
+                                 QIcon::Active, QIcon::Selected}) {
+            result.addPixmap(pixmap, mode, QIcon::Off);
+            result.addPixmap(pixmap, mode, QIcon::On);
+        }
+    }
+    return result;
+}
+
+} // namespace
 
 
 DeviceTreeDockWidget::DeviceTreeDockWidget(QWidget *parent)
@@ -64,6 +87,21 @@ DeviceTreeDockWidget::DeviceTreeDockWidget(QWidget *parent)
     });
 }
 
+void DeviceTreeDockWidget::setFileSearchPatterns(const QStringList &patterns)
+{
+    m_sourceFileManager.setPatterns(patterns);
+    for (int row = 0; row < treeModel->rowCount(); ++row) {
+        QStandardItem *plcRoot = treeModel->item(row);
+        if (plcRoot)
+            rebuildSourceFilesTree(plcRoot);
+    }
+}
+
+QStringList DeviceTreeDockWidget::fileSearchPatterns() const
+{
+    return m_sourceFileManager.patterns();
+}
+
 void DeviceTreeDockWidget::updateDevice(const plc::CommandContext &ctx, const QMap<qsizetype, lbprocess::scaninfo> &scan)
 {
     QStandardItem* plcRoot = findPlcRoot(ctx.ipv6);
@@ -79,7 +117,8 @@ void DeviceTreeDockWidget::updateDevice(const plc::CommandContext &ctx, const QM
         // Обновляем только модули, сохраняя поддерево TASKS и PathRole.
         for (int row = plcRoot->rowCount() - 1; row >= 0; --row) {
             QStandardItem *child = plcRoot->child(row);
-            if (child && child->data(TaskRootRole).toBool())
+            if (child && (child->data(TaskRootRole).toBool()
+                          || child->data(FileRootRole).toBool()))
                 continue;
             plcRoot->removeRow(row);
         }
@@ -87,7 +126,6 @@ void DeviceTreeDockWidget::updateDevice(const plc::CommandContext &ctx, const QM
         rootIndex = plcRoot->index();
     }
 
-    QStandardItem *tasksRoot = findTasksRoot(plcRoot);
     bool allModulesMatch = true;
 
     // Итерируем по результатам сканирования
@@ -105,9 +143,10 @@ void DeviceTreeDockWidget::updateDevice(const plc::CommandContext &ctx, const QM
         col1->setFont(boldFont);
         if (info.master)
             col1->setText(col1->text() + " [MASTER]");
-        // Добавляем их в модель как одну строку, сохраняя TASKS в конце.
-        if (tasksRoot)
-            plcRoot->insertRow(tasksRoot->row(), col1);
+        // Добавляем их в модель как одну строку перед служебными разделами.
+        const int serviceRow = firstServiceRow(plcRoot);
+        if (serviceRow >= 0)
+            plcRoot->insertRow(serviceRow, col1);
         else
             plcRoot->appendRow(col1);
         // Теперь добавляем подробности ВНУТРЬ (как подветки)
@@ -151,6 +190,31 @@ void DeviceTreeDockWidget::showContextMenu(const QPoint &pos)
     // Получаем индекс элемента, на который кликнули
     QModelIndex index = treeView->indexAt(pos);
     if (!index.isValid()) return;
+
+    if (indexBelongsToFiles(index)) {
+        QModelIndex filesIndex = index;
+        while (filesIndex.isValid() && !filesIndex.data(FileRootRole).toBool())
+            filesIndex = filesIndex.parent();
+        const QPersistentModelIndex plcRootIndex(filesIndex.parent());
+        const QStandardItem *plcRoot = treeModel->itemFromIndex(filesIndex.parent());
+
+        QMenu menu(this);
+        QAction *scanAction = menu.addAction(tr("Сканировать"));
+        scanAction->setEnabled(plcRoot && !plcRoot->data(PathRole).toString().isEmpty());
+        connect(scanAction, &QAction::triggered, this,
+                [this, plcRootIndex]() {
+                    if (!plcRootIndex.isValid())
+                        return;
+                    QStandardItem *rootItem = treeModel->itemFromIndex(plcRootIndex);
+                    if (!rootItem)
+                        return;
+                    rebuildSourceFilesTree(rootItem);
+                    refreshProgramPaths(rootItem);
+                });
+        menu.exec(treeView->viewport()->mapToGlobal(pos));
+        return;
+    }
+
     const bool isRoot = !index.parent().isValid();
     const bool isModule = index.data(ModuleItemRole).toBool();
 
@@ -919,6 +983,46 @@ QStandardItem *DeviceTreeDockWidget::findTasksRoot(QStandardItem *plcRoot) const
     return nullptr;
 }
 
+QStandardItem *DeviceTreeDockWidget::findFilesRoot(QStandardItem *plcRoot) const
+{
+    if (!plcRoot)
+        return nullptr;
+
+    for (int row = 0; row < plcRoot->rowCount(); ++row) {
+        QStandardItem *child = plcRoot->child(row);
+        if (child && child->data(FileRootRole).toBool())
+            return child;
+    }
+    return nullptr;
+}
+
+int DeviceTreeDockWidget::firstServiceRow(QStandardItem *plcRoot) const
+{
+    if (!plcRoot)
+        return -1;
+
+    int firstRow = -1;
+    for (int row = 0; row < plcRoot->rowCount(); ++row) {
+        QStandardItem *child = plcRoot->child(row);
+        if (!child)
+            continue;
+        if (!child->data(TaskRootRole).toBool() && !child->data(FileRootRole).toBool())
+            continue;
+        if (firstRow < 0 || row < firstRow)
+            firstRow = row;
+    }
+    return firstRow;
+}
+
+bool DeviceTreeDockWidget::indexBelongsToFiles(const QModelIndex &index) const
+{
+    for (QModelIndex current = index; current.isValid(); current = current.parent()) {
+        if (current.data(FileRootRole).toBool())
+            return true;
+    }
+    return false;
+}
+
 QStandardItem *DeviceTreeDockWidget::createPlcRoot(const plc::CommandContext &ctx)
 {
     QStandardItem *plcRoot = new QStandardItem(ctx.name);
@@ -966,6 +1070,7 @@ void DeviceTreeDockWidget::applyPathToRoot(QStandardItem *plcRoot, const QString
     plcRoot->setData(path, PathRole);
     refreshRootToolTip(plcRoot);
     refreshProgramPaths(plcRoot);
+    rebuildSourceFilesTree(plcRoot);
 }
 
 void DeviceTreeDockWidget::applyPendingPath(QStandardItem *plcRoot, const QHostAddress &ipv6)
@@ -1003,6 +1108,11 @@ void DeviceTreeDockWidget::refreshProgramPaths(QStandardItem *plcRoot)
     if (!tasksRoot)
         return;
 
+    const QString rootPath = plcRoot->data(PathRole).toString();
+    const QIcon fileFoundIcon = style()->standardIcon(QStyle::SP_DialogApplyButton);
+    const QIcon fileMissingIcon =
+        fullColorIcon(style()->standardIcon(QStyle::SP_DialogCancelButton));
+
     for (int taskRow = 0; taskRow < tasksRoot->rowCount(); ++taskRow) {
         QStandardItem *taskItem = tasksRoot->child(taskRow);
         if (!taskItem || !taskItem->data(TaskItemRole).toBool())
@@ -1014,31 +1124,125 @@ void DeviceTreeDockWidget::refreshProgramPaths(QStandardItem *plcRoot)
                 continue;
 
             const QString file = programItem->data(ProgramFileRole).toString();
-            const QString fullPath = programFullPath(plcRoot, file);
+            const QString fullPath = m_sourceFileManager.resolveProgramPath(rootPath, file);
+            const SourceFileManager::ProgramFileState fileState =
+                m_sourceFileManager.programFileState(rootPath, file);
+            const bool fileMissing = fileState == SourceFileManager::ProgramFileState::Missing;
+
             programItem->setData(fullPath, ProgramPathRole);
             programItem->setToolTip(fullPath);
 
             for (int childRow = 0; childRow < programItem->rowCount(); ++childRow) {
                 QStandardItem *child = programItem->child(childRow);
-                if (child && child->data(ProgramPathItemRole).toBool())
-                    child->setText(tr("File: %1").arg(fullPath));
+                if (!child || !child->data(ProgramPathItemRole).toBool())
+                    continue;
+
+                child->setText(tr("File: %1").arg(fullPath));
+                child->setEnabled(!fileMissing);
+                if (fileState == SourceFileManager::ProgramFileState::Available) {
+                    child->setIcon(fileFoundIcon);
+                    child->setToolTip(fullPath);
+                } else if (fileState == SourceFileManager::ProgramFileState::Missing) {
+                    child->setIcon(fileMissingIcon);
+                    child->setToolTip(tr("Файл не найден: %1").arg(fullPath));
+                } else {
+                    child->setIcon(QIcon());
+                    child->setToolTip(fullPath);
+                }
             }
         }
     }
 }
 
-QString DeviceTreeDockWidget::programFullPath(const QStandardItem *plcRoot, const QString &file) const
+void DeviceTreeDockWidget::rebuildSourceFilesTree(QStandardItem *plcRoot)
 {
-    const QString rootPath = plcRoot ? plcRoot->data(PathRole).toString() : QString();
+    if (!plcRoot)
+        return;
 
-    if (file.isEmpty())
-        return rootPath;
-    if (QDir::isAbsolutePath(file))
-        return QDir::cleanPath(file);
-    if (rootPath.isEmpty())
-        return QDir::cleanPath(file);
+    const QString rootPath = plcRoot->data(PathRole).toString();
+    const SourceFileManager::ScanResult scanResult = m_sourceFileManager.scan(rootPath);
+    QStandardItem *filesRoot = findFilesRoot(plcRoot);
+    const QIcon folderIcon = style()->standardIcon(QStyle::SP_DirIcon);
+    const QIcon fileIcon = style()->standardIcon(QStyle::SP_FileIcon);
 
-    return QDir::cleanPath(QDir(rootPath).filePath(file));
+    if (!scanResult.rootValid) {
+        if (filesRoot)
+            plcRoot->removeRow(filesRoot->row());
+        return;
+    }
+
+    if (!filesRoot) {
+        filesRoot = new QStandardItem(folderIcon, QStringLiteral("FILES"));
+        filesRoot->setData(true, FileRootRole);
+        QFont filesFont = filesRoot->font();
+        filesFont.setBold(true);
+        filesRoot->setFont(filesFont);
+
+        int insertRow = -1;
+        for (int row = 0; row < plcRoot->rowCount(); ++row) {
+            QStandardItem *child = plcRoot->child(row);
+            if (child && child->data(TaskRootRole).toBool()) {
+                insertRow = row;
+                break;
+            }
+        }
+        if (insertRow >= 0)
+            plcRoot->insertRow(insertRow, filesRoot);
+        else
+            plcRoot->appendRow(filesRoot);
+    } else {
+        while (filesRoot->rowCount() > 0)
+            filesRoot->removeRow(0);
+    }
+
+    filesRoot->setData(scanResult.rootPath, FilePathRole);
+    filesRoot->setToolTip(scanResult.rootPath);
+
+    QHash<QString, QStandardItem *> directoryItems;
+    for (const SourceFileManager::Entry &entry : scanResult.files) {
+        const QStringList segments =
+            entry.relativePath.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        if (segments.isEmpty())
+            continue;
+
+        QStandardItem *parentItem = filesRoot;
+        QString relativeDirectory;
+        for (int segmentIndex = 0; segmentIndex < segments.size() - 1; ++segmentIndex) {
+            const QString &segment = segments.at(segmentIndex);
+            if (!relativeDirectory.isEmpty())
+                relativeDirectory += QLatin1Char('/');
+            relativeDirectory += segment;
+
+            QStandardItem *directoryItem = directoryItems.value(relativeDirectory, nullptr);
+            if (!directoryItem) {
+                directoryItem = new QStandardItem(folderIcon, segment);
+                directoryItem->setData(true, FileDirectoryRole);
+                const QString directoryPath =
+                    QDir::cleanPath(QDir(scanResult.rootPath).filePath(relativeDirectory));
+                directoryItem->setData(directoryPath, FilePathRole);
+                directoryItem->setData(relativeDirectory, FileRelativePathRole);
+                directoryItem->setToolTip(directoryPath);
+
+                int insertRow = 0;
+                while (insertRow < parentItem->rowCount()) {
+                    QStandardItem *sibling = parentItem->child(insertRow);
+                    if (!sibling || !sibling->data(FileDirectoryRole).toBool())
+                        break;
+                    ++insertRow;
+                }
+                parentItem->insertRow(insertRow, directoryItem);
+                directoryItems.insert(relativeDirectory, directoryItem);
+            }
+            parentItem = directoryItem;
+        }
+
+        QStandardItem *fileItem = new QStandardItem(fileIcon, segments.constLast());
+        fileItem->setData(true, FileItemRole);
+        fileItem->setData(entry.absolutePath, FilePathRole);
+        fileItem->setData(entry.relativePath, FileRelativePathRole);
+        fileItem->setToolTip(entry.absolutePath);
+        parentItem->appendRow(fileItem);
+    }
 }
 
 bool DeviceTreeDockWidget::hasModuleChildren(const QStandardItem *plcRoot) const

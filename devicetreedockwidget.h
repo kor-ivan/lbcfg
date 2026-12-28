@@ -8,6 +8,7 @@
 #include <QHash>
 #include "plcmanager.h"
 #include "firmwareanalyzer.h"
+#include "sourcefilemanager.h"
 
 class MainWindow;
 
@@ -25,6 +26,9 @@ public:
     void updateRtuSettings(const plc::CommandContext &ctx);
     void updateTask(const plc::CommandContext &ctx, const QMap<quint32, QList<lbyaml::tasks>>& tasksMap);
     void updatePath(const plc::CommandContext &ctx, const QString& path);
+
+    void setFileSearchPatterns(const QStringList &patterns);
+    QStringList fileSearchPatterns() const;
 
 signals:
     void requestConfig(const plc::CommandContext &ctx);
@@ -59,13 +63,19 @@ private:
         ProgramFileRole,
         ProgramPathRole,
         ProgramEnableItemRole,
-        ProgramPathItemRole
+        ProgramPathItemRole,
+        FileRootRole,
+        FileItemRole,
+        FileDirectoryRole,
+        FilePathRole,
+        FileRelativePathRole
     };
 
     plcManager *lbplc = nullptr;
     QTreeView *treeView = nullptr;
     QStandardItemModel *treeModel = nullptr;
     firmwareAnalyzer *m_firmwareAnalyzer = nullptr;
+    SourceFileManager m_sourceFileManager;
 
     bool m_firmwareLoaded = false;
     QString m_repositoryRoot;
@@ -75,6 +85,9 @@ private:
 
     QStandardItem *findPlcRoot(const QHostAddress& ipv6);
     QStandardItem *findTasksRoot(QStandardItem *plcRoot) const;
+    QStandardItem *findFilesRoot(QStandardItem *plcRoot) const;
+    int firstServiceRow(QStandardItem *plcRoot) const;
+    bool indexBelongsToFiles(const QModelIndex &index) const;
     QStandardItem *createPlcRoot(const plc::CommandContext &ctx);
     void setPlcRootName(QStandardItem *plcRoot, const QString &name);
     void removeTasksRoot(QStandardItem *plcRoot);
@@ -83,7 +96,7 @@ private:
     bool rootHasSlots(const QModelIndex &rootIndex) const;
     void refreshRootToolTip(QStandardItem *plcRoot);
     void refreshProgramPaths(QStandardItem *plcRoot);
-    QString programFullPath(const QStandardItem *plcRoot, const QString &file) const;
+    void rebuildSourceFilesTree(QStandardItem *plcRoot);
     bool hasModuleChildren(const QStandardItem *plcRoot) const;
     QStandardItem *versionInfoItem(QStandardItem *moduleItem) const;
 

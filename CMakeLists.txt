@@ -41,6 +41,7 @@ set(LIB_SOURCES
         appsettings.h appsettings.cpp
         discoverdockwidget.h discoverdockwidget.cpp
         devicetreedockwidget.h devicetreedockwidget.cpp
+        sourcefilemanager.h sourcefilemanager.cpp
         configdockwidget.h configdockwidget.cpp
         plcmanager.h plcmanager.cpp
         firmwarewidget.h firmwarewidget.cpp
