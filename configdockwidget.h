@@ -71,6 +71,10 @@ private:
 
     QComboBox *plcSelector = nullptr;
     QPushButton *configButton = nullptr;
+    QPushButton *buildButton = nullptr;
+    QPushButton *buildAllButton = nullptr;
+    QPushButton *uploadButton = nullptr;
+    QPushButton *uploadAllButton = nullptr;
     QString originalYaml;
     bool modified = false;
     QString plcName;

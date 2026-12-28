@@ -4,4 +4,14 @@
         <file>resources/logo.ico</file>
         <file>resources/logo.png</file>
     </qresource>
+    <qresource prefix="/icons">
+        <file alias="build.svg">resources/svg/build.svg</file>
+        <file alias="build_all.svg">resources/svg/build_all.svg</file>
+        <file alias="build_stop.svg">resources/svg/build_stop.svg</file>
+        <file alias="build_all_stop.svg">resources/svg/build_all_stop.svg</file>
+        <file alias="upload.svg">resources/svg/upload.svg</file>
+        <file alias="upload_all.svg">resources/svg/upload_all.svg</file>
+        <file alias="upload_stop.svg">resources/svg/upload_stop.svg</file>
+        <file alias="upload_all_stop.svg">resources/svg/upload_all_stop.svg</file>
+    </qresource>
 </RCC>

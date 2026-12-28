@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Stacked PLC modules -->
+  <rect x="11" y="13.5" width="7" height="4" rx="0.8" fill="#2EAD63" stroke="#1C2126" stroke-width="1"/>
+  <rect x="11" y="17.5" width="7" height="4" rx="0.8" fill="#2B3036" stroke="#1C2126" stroke-width="1"/>
+  <!-- Gear (bottom-right) -->
+  <circle cx="19" cy="18.5" r="2.6" fill="#A3B1BE" stroke="#1C2126" stroke-width="1"/>
+  <circle cx="19" cy="18.5" r="1.1" fill="#F07B22"/>
+  <path d="M19 14.8v1M19 21.2v1M15.3 18.5h1M21.7 18.5h1M16.4 15.9l.7.7M20.9 20.4l.7.7M21.6 15.9l-.7.7M17.1 20.4l-.7.7" stroke="#1C2126" stroke-width="1.2" stroke-linecap="round"/>
+  <!-- Hammer handle -->
+  <path d="M3.2 18.2l6.2-6.2 1.8 1.8-6.2 6.2a1.27 1.27 0 0 1-1.8-1.8z" fill="#2EAD63" stroke="#1C2126" stroke-width="1" stroke-linejoin="round"/>
+  <!-- Hammer head -->
+  <path d="M7.2 6.2l3-3c1.6 1.6 3.5 1.8 5.2 2.4l-2.8 2.8-1.5-1.5-1.8 1.8-2.1-2.5z" fill="#A3B1BE" stroke="#1C2126" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M11.7 9.1l2.5 2.5 1.7-1.7-2.5-2.5z" fill="#A3B1BE" stroke="#1C2126" stroke-width="1" stroke-linejoin="round"/>
+</svg>

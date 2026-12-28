@@ -8,6 +8,8 @@
 #include <QEvent>
 #include <QMouseEvent>
 #include <QScrollBar>
+#include <QFrame>
+#include <QIcon>
 #include <QMessageBox>
 #include <QFileDialog>
 #include <QStandardPaths>
@@ -107,7 +109,61 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
     stackedContainer->addWidget(devicePage); // Индекс 2 в стеке
 
     // 5. Собираем макет контента
-    contentLayout->addWidget(sidebarMenu);
+    QWidget *sidebar = new QWidget(this);
+    sidebar->setObjectName(QStringLiteral("sidebar"));
+    sidebar->setStyleSheet(
+        "QWidget#sidebar {"
+        "   background-color: #f5f5f5;"
+        "}"
+        "QWidget#sidebar QPushButton {"
+        "   border: none;"
+        "   border-radius: 4px;"
+        "   padding: 8px 6px;"
+        "   text-align: left;"
+        "   color: #333333;"
+        "   background-color: transparent;"
+        "}"
+        "QWidget#sidebar QPushButton:hover {"
+        "   background-color: #e5e5e5;"
+        "}"
+        "QWidget#sidebar QPushButton:pressed {"
+        "   background-color: #0078d7;"
+        "   color: white;"
+        "}"
+        );
+    QVBoxLayout *sidebarLayout = new QVBoxLayout(sidebar);
+    sidebarLayout->setContentsMargins(0, 0, 0, 0);
+    sidebarLayout->setSpacing(4);
+    sidebarLayout->addWidget(sidebarMenu, 1);
+
+    auto *separator = new QFrame(sidebar);
+    separator->setFixedHeight(1);
+    separator->setStyleSheet("background-color: #d0d0d0;");
+    sidebarLayout->addWidget(separator);
+
+    buildButton = new QPushButton(QIcon(QStringLiteral(":/icons/build.svg")),
+                                  tr("Build"), sidebar);
+    buildButton->setIconSize(QSize(20, 20));
+    buildButton->setToolTip(tr("Собрать программу"));
+    buildAllButton = new QPushButton(QIcon(QStringLiteral(":/icons/build_all.svg")),
+                                     tr("Build all"), sidebar);
+    buildAllButton->setIconSize(QSize(20, 20));
+    buildAllButton->setToolTip(tr("Собрать все программы"));
+    uploadButton = new QPushButton(QIcon(QStringLiteral(":/icons/upload.svg")),
+                                   tr("Upload"), sidebar);
+    uploadButton->setIconSize(QSize(20, 20));
+    uploadButton->setToolTip(tr("Загрузить программу"));
+    uploadAllButton = new QPushButton(QIcon(QStringLiteral(":/icons/upload_all.svg")),
+                                      tr("Upload all"), sidebar);
+    uploadAllButton->setIconSize(QSize(20, 20));
+    uploadAllButton->setToolTip(tr("Загрузить все программы"));
+
+    sidebarLayout->addWidget(buildButton);
+    sidebarLayout->addWidget(buildAllButton);
+    sidebarLayout->addWidget(uploadButton);
+    sidebarLayout->addWidget(uploadAllButton);
+
+    contentLayout->addWidget(sidebar);
     contentLayout->addWidget(stackedContainer, 1); // Растягиваем контентную область
     mainLayout->addLayout(contentLayout);
 
@@ -120,6 +176,19 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
     // connect(editor, &QTextEdit::customContextMenuRequested, this, &ConfigDockWidget::showCustomContextMenu);
 
     connect(configButton, &QPushButton::clicked, this, &ConfigDockWidget::onConfigureClicked);
+
+    connect(buildButton, &QPushButton::clicked, this, []() {
+        debugApp() << "Build button pressed";
+    });
+    connect(buildAllButton, &QPushButton::clicked, this, []() {
+        debugApp() << "BuildAll button pressed";
+    });
+    connect(uploadButton, &QPushButton::clicked, this, []() {
+        debugApp() << "Upload button pressed";
+    });
+    connect(uploadAllButton, &QPushButton::clicked, this, []() {
+        debugApp() << "UploadAll button pressed";
+    });
 
     connect(plcSelector, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ConfigDockWidget::scrollToSelectedPlc);

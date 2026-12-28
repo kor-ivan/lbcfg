@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- PLC Body -->
+  <rect x="2.5" y="3" width="10" height="18" rx="1.6" fill="#2B3036" stroke="#1C2126" stroke-width="1.2"/>
+  <rect x="4" y="4.8" width="2" height="5" rx="0.4" fill="#1C2126"/>
+  <rect x="4.3" y="5.2" width="1.4" height="1.6" fill="#45C97B"/>
+  <rect x="4.3" y="7.2" width="1.4" height="1.2" fill="#2EAD63"/>
+  <!-- Terminal block -->
+  <rect x="6.8" y="8" width="4" height="11" rx="0.6" fill="#2EAD63" stroke="#1C2126" stroke-width="0.9"/>
+  <rect x="9.1" y="9" width="1.1" height="1.6" fill="#F07B22"/>
+  <rect x="9.1" y="11.4" width="1.1" height="1.6" fill="#F07B22"/>
+  <rect x="9.1" y="13.8" width="1.1" height="1.6" fill="#F07B22"/>
+  <rect x="9.1" y="16.2" width="1.1" height="1.6" fill="#F07B22"/>
+  <!-- Status dot -->
+  <circle cx="5" cy="17.5" r="1" fill="#3C444D" stroke="#1C2126" stroke-width="0.7"/>
+  <!-- 3 Upload Arrows in perspective -->
+  <!-- Back/right arrow -->
+  <path d="M20.2 5.2l-2.6 3.2h1.4v6.2h2.4V8.4h1.4l-2.6-3.2z" fill="#1F7A46" stroke="#1C2126" stroke-width="0.9" stroke-linejoin="round"/>
+  <!-- Middle arrow -->
+  <path d="M17.3 8.2l-2.6 3.2h1.4v6.2h2.4v-6.2h1.4l-2.6-3.2z" fill="#2EAD63" stroke="#1C2126" stroke-width="0.9" stroke-linejoin="round"/>
+  <!-- Front/left arrow -->
+  <path d="M14.4 11.2l-2.6 3.2h1.4v6.2h2.4v-6.2H17l-2.6-3.2z" fill="#45C97B" stroke="#1C2126" stroke-width="0.9" stroke-linejoin="round"/>
+</svg>

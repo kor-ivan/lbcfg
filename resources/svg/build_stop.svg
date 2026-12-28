@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Chip (PLC IC) -->
+  <rect x="10.5" y="13.5" width="9" height="6.5" rx="1.2" fill="#2B3036" stroke="#1C2126" stroke-width="1"/>
+  <rect x="12.5" y="15.2" width="5" height="3.1" rx="0.4" fill="#3C444D"/>
+  <!-- Chip pins -->
+  <path d="M12.5 12v1.5M15 12v1.5M17.5 12v1.5M12.5 20v1.5M15 20v1.5M17.5 20v1.5M9 15.5h1.5M9 18h1.5M19.5 15.5H21M19.5 18H21" stroke="#A3B1BE" stroke-width="1.2" stroke-linecap="round"/>
+  <!-- Sparks -->
+  <path d="M15.5 9.5l1.2-2M18.2 11.2l2-1.2" stroke="#F07B22" stroke-width="1.4" stroke-linecap="round"/>
+  <!-- Hammer handle -->
+  <path d="M3.8 18.8l6.2-6.2 1.8 1.8-6.2 6.2a1.27 1.27 0 0 1-1.8-1.8z" fill="#2EAD63" stroke="#1C2126" stroke-width="1" stroke-linejoin="round"/>
+  <!-- Hammer head -->
+  <path d="M7.8 6.8l3-3c1.6 1.6 3.5 1.8 5.2 2.4l-2.8 2.8-1.5-1.5-1.8 1.8-2.1-2.5z" fill="#A3B1BE" stroke="#1C2126" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M12.3 9.7l2.5 2.5 1.7-1.7-2.5-2.5z" fill="#A3B1BE" stroke="#1C2126" stroke-width="1" stroke-linejoin="round"/>
+
+  <!-- Stop badge (bottom-right) -->
+  <circle cx="19" cy="19" r="4.5" fill="#D9383A" stroke="#1C2126" stroke-width="1"/>
+  <rect x="17" y="17" width="4" height="4" rx="0.6" fill="#FFFFFF"/>
+</svg>

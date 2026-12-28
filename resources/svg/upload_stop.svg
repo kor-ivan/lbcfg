@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- PLC Body -->
+  <rect x="3" y="3" width="11" height="18" rx="1.6" fill="#2B3036" stroke="#1C2126" stroke-width="1.2"/>
+  <rect x="4.6" y="4.8" width="2.2" height="5" rx="0.4" fill="#1C2126"/>
+  <rect x="5" y="5.2" width="1.4" height="1.6" fill="#45C97B"/>
+  <rect x="5" y="7.2" width="1.4" height="1.2" fill="#2EAD63"/>
+  <!-- Terminal block -->
+  <rect x="7.8" y="8" width="4.4" height="11" rx="0.6" fill="#2EAD63" stroke="#1C2126" stroke-width="0.9"/>
+  <rect x="10.4" y="9" width="1.2" height="1.6" fill="#F07B22"/>
+  <rect x="10.4" y="11.4" width="1.2" height="1.6" fill="#F07B22"/>
+  <rect x="10.4" y="13.8" width="1.2" height="1.6" fill="#F07B22"/>
+  <rect x="10.4" y="16.2" width="1.2" height="1.6" fill="#F07B22"/>
+  <!-- Status dot -->
+  <circle cx="5.7" cy="17.5" r="1.1" fill="#3C444D" stroke="#1C2126" stroke-width="0.7"/>
+  <!-- Single Upload Arrow -->
+  <path d="M18.5 7l-3.8 4.4h2.2V20h3.2v-8.6h2.2L18.5 7z" fill="#45C97B" stroke="#1C2126" stroke-width="1" stroke-linejoin="round"/>
+
+  <!-- Stop badge (bottom-right) -->
+  <circle cx="19" cy="19" r="4.5" fill="#D9383A" stroke="#1C2126" stroke-width="1"/>
+  <rect x="17" y="17" width="4" height="4" rx="0.6" fill="#FFFFFF"/>
+</svg>
