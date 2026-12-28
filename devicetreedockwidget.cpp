@@ -654,6 +654,8 @@ void DeviceTreeDockWidget::updateTask(const plc::CommandContext &ctx, const QMap
         refreshProgramPaths(plcRoot);
     }
 
+    rebuildSourceFilesTree(plcRoot);
+
     treeView->expand(plcRoot->index());
     if (tasksRoot)
         treeView->expand(tasksRoot->index());
@@ -1159,9 +1161,15 @@ void DeviceTreeDockWidget::rebuildSourceFilesTree(QStandardItem *plcRoot)
     if (!plcRoot)
         return;
 
+    QStandardItem *filesRoot = findFilesRoot(plcRoot);
+    if (!findTasksRoot(plcRoot)) {
+        if (filesRoot)
+            plcRoot->removeRow(filesRoot->row());
+        return;
+    }
+
     const QString rootPath = plcRoot->data(PathRole).toString();
     const SourceFileManager::ScanResult scanResult = m_sourceFileManager.scan(rootPath);
-    QStandardItem *filesRoot = findFilesRoot(plcRoot);
     const QIcon folderIcon = style()->standardIcon(QStyle::SP_DirIcon);
     const QIcon fileIcon = style()->standardIcon(QStyle::SP_FileIcon);
 
