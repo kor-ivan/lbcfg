@@ -6,6 +6,7 @@
 #include "commandmanager.h"
 #include "yamlhighlighter.h"
 #include "appsettings.h"
+#include <utility>
 
 yamlTextView::yamlTextView(QWidget *parent)
     : QWidget{parent}
@@ -96,7 +97,7 @@ QList<QAction *> yamlTextView::textActions() const
     QMenu *tempMenu = editor->createStandardContextMenu();
     QList<QAction*> actions = tempMenu->actions();
 
-    for (QAction *act : actions) {
+    for (QAction *act : std::as_const(actions)) {
         if (act) act->setParent(const_cast<yamlTextView*>(this));
     }
 
@@ -292,7 +293,7 @@ bool yamlTextView::eventFilter(QObject *watched, QEvent *event)
 
             // 1. Считаем количество пробелов и табов в начале текущей строки
             int spacesCount = 0;
-            for (const QChar &ch : currentText) {
+            for (const QChar &ch : std::as_const(currentText)) {
                 if (ch == ' ' || ch == '\t') {
                     spacesCount++;
                 } else {
