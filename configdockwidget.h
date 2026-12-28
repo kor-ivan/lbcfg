@@ -15,7 +15,6 @@
 #include "deviceview.h"
 
 class MainWindow;
-class QTimer;
 class QToolButton;
 class QMenu;
 class QActionGroup;
@@ -78,7 +77,6 @@ private:
     QToolButton *progButton = nullptr;
     QMenu *programMenu = nullptr;
     QActionGroup *programActionGroup = nullptr;
-    QTimer *programRefreshTimer = nullptr;
     QPushButton *buildButton = nullptr;
     QPushButton *buildAllButton = nullptr;
     QPushButton *uploadButton = nullptr;

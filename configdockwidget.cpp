@@ -13,7 +13,6 @@
 #include <QMenu>
 #include <QToolButton>
 #include <QActionGroup>
-#include <QTimer>
 #include <QMessageBox>
 #include <QFileDialog>
 #include <QStandardPaths>
@@ -203,11 +202,6 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
 
     connect(configButton, &QPushButton::clicked, this, &ConfigDockWidget::onConfigureClicked);
 
-    programRefreshTimer = new QTimer(this);
-    programRefreshTimer->setSingleShot(true);
-    programRefreshTimer->setInterval(300);
-    connect(programRefreshTimer, &QTimer::timeout,
-            this, &ConfigDockWidget::refreshPrograms);
     connect(programMenu, &QMenu::aboutToShow, this, [this]() {
         refreshPrograms();
     });
@@ -375,8 +369,6 @@ void ConfigDockWidget::onTextChanged()
         // setWindowTitle(QString("Конфигурация: %1").arg(plcName));
     }
     updateTitle();
-    if (programRefreshTimer)
-        programRefreshTimer->start();
 }
 
 
