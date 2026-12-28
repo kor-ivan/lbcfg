@@ -158,8 +158,10 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
     programMenu = new QMenu(this);
     programMenu->setToolTipsVisible(true);
     progButton = new QToolButton(sidebar);
+    progButton->setIcon(QIcon(QStringLiteral(":/icons/select_prog.svg")));
+    progButton->setIconSize(QSize(20, 20));
     progButton->setText(tr("Prog"));
-    progButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    progButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     progButton->setPopupMode(QToolButton::InstantPopup);
     progButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     progButton->setMenu(programMenu);

@@ -13,6 +13,7 @@
         <file alias="upload_all.svg">resources/svg/upload_all.svg</file>
         <file alias="upload_stop.svg">resources/svg/upload_stop.svg</file>
         <file alias="upload_all_stop.svg">resources/svg/upload_all_stop.svg</file>
+        <file alias="select_prog.svg">resources/svg/select_prog.svg</file>
         <file alias="arrow_right.svg">resources/svg/arrow_right.svg</file>
     </qresource>
 </RCC>
