@@ -14,7 +14,6 @@
 #include <QToolButton>
 #include <QActionGroup>
 #include <QMessageBox>
-#include <QFileDialog>
 #include <QStandardPaths>
 #include "logmanager.h"
 #include "mainwindow.h"
@@ -27,7 +26,7 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
     lbplc(plcManager::instanse()),
     p_mainWindow(parent)
 {
-    plcName = name;
+    setDocumentName(name);
     QWidget *content = new QWidget(this);
     setWidget(content);
 
@@ -228,19 +227,19 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
             this, &ConfigDockWidget::scrollToSelectedPlc);
 
     confAction = new QAction(QString(tr("Сконфигурировать %1"))
-                                 .arg(plcName), this);
+                                 .arg(documentName()), this);
     connect(confAction, &QAction::triggered, this, [this](){
         onConfigureClicked();
     });
     // CommandManager::instance()->setConfAction(confAction);
 
     connect(varPage, &varView::onChanged, this, [this]{
-        modified = true;
+        setModified(true);
         updateTitle();
     });
 
     connect(devicePage, &deviceView::onChanged, this, [this]{
-        modified = true;
+        setModified(true);
         updateTitle();
     });
 
@@ -267,7 +266,7 @@ void ConfigDockWidget::setConfig(const QString &yaml)
     // editor->blockSignals(true);
     // editor->setPlainText(yaml);
     // editor->blockSignals(false);
-    modified = false;
+    setModified(false);
     plcSelector->blockSignals(true);
     plcSelector->clear();
 
@@ -275,8 +274,8 @@ void ConfigDockWidget::setConfig(const QString &yaml)
     plcSelector->setModel(createPlcModel(yaml));
     plcSelector->setModelColumn(0);
 
-    plcName = plcSelector->currentText();
-    yamlParser->setlbhost(plcName);
+    setDocumentName(plcSelector->currentText());
+    yamlParser->setlbhost(documentName());
     // plcSelector->setCurrentIndex(-1); // Показываем подсказку при открытии нового файла
     plcSelector->blockSignals(false);
 
@@ -288,11 +287,6 @@ void ConfigDockWidget::setConfig(const QString &yaml)
 // {
 //     return yamlPage->getEditor()->toPlainText();
 // }
-
-bool ConfigDockWidget::isModified() const
-{
-    return modified;
-}
 
 bool ConfigDockWidget::openFile(const QString &filePath)
 {
@@ -306,70 +300,48 @@ bool ConfigDockWidget::openFile(const QString &filePath)
     if (yamlParser)
         yamlParser->deleteLater();
     yamlParser = new lbyaml(filePath, lbyaml::file, this);
-    yamlParser->setlbhost(plcName);
+    yamlParser->setlbhost(documentName());
     updateTitle();
     updateTasks();
     refreshPrograms();
     return true;
 }
 
-bool ConfigDockWidget::saveFile()
+bool ConfigDockWidget::prepareForSave()
 {
-    int result = isModifiedPages(true);
-
-    if (result == QMessageBox::Cancel) {
-        return false;
-    }
-
-    if (currentFilePath.isEmpty())
-        return saveFileAs();
-    else
-        return writeFile(currentFilePath);
+    return isModifiedPages(true) != QMessageBox::Cancel;
 }
 
-bool ConfigDockWidget::saveFileAs()
+QString ConfigDockWidget::saveDialogTitle() const
 {
-    int result = isModifiedPages(true);
-
-    if (result == QMessageBox::Cancel) {
-        return false;
-    }
-
-    QString filePath = QFileDialog::getSaveFileName(this, tr("Сохранить конфигурацию как..."),
-                                                    plcName,
-                                                    tr("YAML Files (*.yaml *.yml);;All Files (*)"));
-    if (filePath.isEmpty())
-        return false;
-
-    return writeFile(filePath);
+    return tr("Сохранить конфигурацию как...");
 }
 
-bool ConfigDockWidget::writeFile(const QString &filePath)
+QString ConfigDockWidget::saveDialogFilter() const
 {
-    QFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QMessageBox::critical(this, tr("Ошибка"), tr("Не удалось сохранить файл"));
-        return false;
-    }
-    QTextStream out(&file);
-    out << yamlPage->text();
-    setCurrentFilePath(filePath);
-    originalYaml = yamlPage->text(); // Сбрасываем флаг модификации
-    modified = false;
-    plcName = QFileInfo(filePath).fileName();
+    return tr("YAML Files (*.yaml *.yml);;All Files (*)");
+}
+
+QString ConfigDockWidget::saveDialogStartPath() const
+{
+    return displayName();
+}
+
+QString ConfigDockWidget::documentText() const
+{
+    return yamlPage->text();
+}
+
+void ConfigDockWidget::onDocumentSaved(const QString &filePath, const QString &text)
+{
+    Q_UNUSED(filePath);
+    originalYaml = text; // Сбрасываем флаг модификации
     updateTitle();
-    return true;
 }
 
 void ConfigDockWidget::onTextChanged()
 {
-    if (yamlPage->text() != originalYaml){
-        modified = true;
-        // setWindowTitle(QString("* Конфигурация: %1").arg(plcName));
-    }else{
-        modified = false;
-        // setWindowTitle(QString("Конфигурация: %1").arg(plcName));
-    }
+    setModified(yamlPage->text() != originalYaml);
     updateTitle();
 }
 
@@ -408,7 +380,7 @@ void ConfigDockWidget::onConfigureClicked()
         debugApp() << tr("Запуск конфигурации для:") << currentSelected << tr("с MAC-адресом:") << mac;
     }
 
-    if (modified || currentFilePath.isEmpty()){
+    if (isModified() || getCurrentFilePath().isEmpty()){
         QMessageBox msgBox(QMessageBox::Question,
                            tr("Внимание"),
                            tr("Конфигурация была изменена или не сохранена.\n"
@@ -430,7 +402,7 @@ void ConfigDockWidget::onConfigureClicked()
     // ctx.name = currentSelected;
     // ctx.ipv6 = QHostAddress(lbyaml::MacToIPv6(mac));
     if (lbplc)
-        lbplc->startConf(lbplc->getctx(lbyaml::MacToIPv6(mac), currentSelected), currentFilePath);
+        lbplc->startConf(lbplc->getctx(lbyaml::MacToIPv6(mac), currentSelected), getCurrentFilePath());
 }
 
 QList<QAction *> ConfigDockWidget::textActions() const
@@ -445,7 +417,7 @@ void ConfigDockWidget::scrollToSelectedPlc(int index)
 {
     if (index < 0) return;
     yamlParser->setlbhost(plcSelector->currentText());
-    plcName = plcSelector->currentText();
+    setDocumentName(plcSelector->currentText());
     updateTasks();
     refreshPrograms();
     switch (sidebarMenu->currentRow()) {
@@ -503,56 +475,30 @@ void ConfigDockWidget::closeEvent(QCloseEvent *event)
         return;
     }
 
-    // 2. Теперь проверяем, изменен ли сам YAML (или был изменен только что через вкладки)
-    if (modified) {
-        QMessageBox msgBox(this);
-        msgBox.setIcon(QMessageBox::Question);
-        msgBox.setWindowTitle(tr("Закрытие конфигурации"));
-        msgBox.setText(QString(tr("Конфигурация \"%1\" была изменена.")).arg(plcName));
-        msgBox.setInformativeText(tr("Хотите сохранить изменения перед закрытием?"));
+    // 2. Теперь проверяем, изменена ли конфигурация (или была изменена через вкладки)
+    DocumentDockWidget::closeEvent(event);
+}
 
-        // Создаем кнопки с понятным текстом
-        QPushButton *saveButton = msgBox.addButton(tr("Сохранить"), QMessageBox::AcceptRole);
-        QPushButton *discardButton = msgBox.addButton(tr("Закрыть без сохранения"), QMessageBox::DestructiveRole);
-        QPushButton *cancelButton = msgBox.addButton(tr("Отмена"), QMessageBox::RejectRole);
+QString ConfigDockWidget::closeDialogTitle() const
+{
+    return tr("Закрытие конфигурации");
+}
 
-        msgBox.setDefaultButton(cancelButton);
-        msgBox.exec();
-
-        if (msgBox.clickedButton() == saveButton) {
-            // Пытаемся сохранить файл
-            if (saveFile())
-                event->accept(); // Сохранено успешно, закрываем док
-            else
-                event->ignore(); // Ошибка сохранения или отмена в диалоге Сохранить Как
-        }
-        else if (msgBox.clickedButton() == discardButton) {
-            event->accept(); // Закрываем без сохранения (данные теряются)
-        }
-        else if (msgBox.clickedButton() == cancelButton) {
-            event->ignore(); // Возврат к работе над конфигурацией
-        }
-    } else {
-        // Если изменений не было, просто закрываем
-        event->accept();
-    }
+QString ConfigDockWidget::closeDialogText() const
+{
+    return tr("Конфигурация \"%1\" была изменена.").arg(displayName());
 }
 
 
 QString ConfigDockWidget::getPlcName() const
 {
-    return plcName;
-}
-
-QString ConfigDockWidget::displayName() const
-{
-    return plcName;
+    return documentName();
 }
 
 void ConfigDockWidget::updateTitle()
 {
-    QString prefix = modified ? "* " : "";
-    setWindowTitle(QString(tr("%1Конфигурация: %2")).arg(prefix, plcName));
+    QString prefix = isModified() ? "* " : "";
+    setWindowTitle(QString(tr("%1Конфигурация: %2")).arg(prefix, documentName()));
 }
 
 QStandardItemModel *ConfigDockWidget::createPlcModel(const QString &yamlText)
@@ -633,16 +579,16 @@ void ConfigDockWidget::onAddVariableToWatch(const QString &varName)
         }
     }
     if (!watch){
-        debugApp() << "onAddVariableToWatch: New Watch" << ipv6 << plcName << varName;
+        debugApp() << "onAddVariableToWatch: New Watch" << ipv6 << documentName() << varName;
         // plc::CommandContext ctx;
         // ctx.ipv6 = QHostAddress(ipv6);
         // ctx.ipv6.setScopeId(plcManager::instanse()->getIf(ipv6));
-        // ctx.name = plcName;
-        watch = p_mainWindow->createWatchDockWidget(lbplc->getctx(ipv6, plcName));
+        // ctx.name = documentName();
+        watch = p_mainWindow->createWatchDockWidget(lbplc->getctx(ipv6, documentName()));
         watch->addVar(varName);
         watch->toggleConnection();
     }else{
-        debugApp() << "onAddVariableToWatch:" << ipv6 << plcName << varName;
+        debugApp() << "onAddVariableToWatch:" << ipv6 << documentName() << varName;
         watch->addVar(varName);
         if (!plcManager::instanse()->activeWatchKeys().contains(currentPlc))
             watch->toggleConnection();
@@ -673,7 +619,7 @@ bool ConfigDockWidget::replacePlcBlockInYaml(const QString &newPlcBlockText)
 
     auto targetIt = plcLineMap.end();
     for (auto it = plcLineMap.begin(); it != plcLineMap.end(); ++it) {
-        if (it.value().at(0) == plcName && it.value().at(1) == currentMac) {
+        if (it.value().at(0) == documentName() && it.value().at(1) == currentMac) {
             targetIt = it;
             break;
         }
@@ -686,7 +632,7 @@ bool ConfigDockWidget::replacePlcBlockInYaml(const QString &newPlcBlockText)
         auto reply = QMessageBox::question(this, tr("Конфигурация не найдена"),
                                            QString(tr("ПЛК %1 (MAC: %2) не найден в файле.\n"
                                                     "Хотите создать для него новую конфигурацию в начале файла?"))
-                                               .arg(plcName, currentMac),
+                                               .arg(documentName(), currentMac),
                                            QMessageBox::Yes | QMessageBox::No);
 
         if (reply != QMessageBox::Yes) {
@@ -1014,9 +960,8 @@ void ConfigDockWidget::updateProgramLabels()
     }
 }
 
-void ConfigDockWidget::setCurrentFilePath(const QString &newPath)
+void ConfigDockWidget::onCurrentFilePathChanged(const QString &newPath)
 {
-    currentFilePath = newPath;
     const plc::CommandContext ctx = getCtxFromSelector();
     if (ctx.ipv6.isNull())
         return;
@@ -1051,9 +996,4 @@ plc::CommandContext ConfigDockWidget::getCtxFromSelector()
 QAction *ConfigDockWidget::getConfigureAction() const
 {
     return confAction;
-}
-
-QString ConfigDockWidget::getCurrentFilePath() const
-{
-    return currentFilePath;
 }

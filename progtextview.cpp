@@ -1,23 +1,19 @@
 #include "progtextview.h"
 #include <QAction>
-#include <QCloseEvent>
 #include <QFile>
-#include <QFileDialog>
 #include <QFileInfo>
 #include <QFont>
 #include <QMenu>
-#include <QMessageBox>
 #include <QPlainTextEdit>
-#include <QPushButton>
 #include <QTextStream>
 #include <utility>
 #include "extractcontextmenu.h"
 #include "commandmanager.h"
 
 ProgTextView::ProgTextView(const QString &name, QWidget *parent)
-    : DocumentDockWidget(name, parent),
-      documentName(name)
+    : DocumentDockWidget(name, parent)
 {
+    setDocumentName(name);
     editor = new QPlainTextEdit;
     QFont font(QStringLiteral("Courier New"));
     font.setStyleHint(QFont::Monospace);
@@ -29,8 +25,9 @@ ProgTextView::ProgTextView(const QString &name, QWidget *parent)
     connect(editor, &QPlainTextEdit::customContextMenuRequested,
             this, &ProgTextView::showCustomContextMenu);
     connect(editor, &QPlainTextEdit::textChanged, this, [this]() {
-        if (!modified) {
-            modified = true;
+        const bool nowModified = editor->toPlainText() != originalText;
+        if (nowModified != isModified()) {
+            setModified(nowModified);
             updateTitle();
         }
     });
@@ -48,70 +45,46 @@ bool ProgTextView::openFile(const QString &filePath)
     QTextStream in(&file);
     const QString text = in.readAll();
 
-    currentFilePath = filePath;
-    documentName = QFileInfo(filePath).fileName();
-    if (documentName.isEmpty())
-        documentName = filePath;
-
     editor->blockSignals(true);
     editor->setPlainText(text);
     editor->blockSignals(false);
 
-    modified = false;
+    setCurrentFilePath(filePath);
+    QString fileName = QFileInfo(filePath).fileName();
+    if (fileName.isEmpty())
+        fileName = filePath;
+    setDocumentName(fileName);
+    originalText = editor->toPlainText();
+
+    setModified(false);
     updateTitle();
     if (contextActions)
         contextActions->updateActionsState();
     return true;
 }
 
-bool ProgTextView::saveFile()
+QString ProgTextView::saveDialogTitle() const
 {
-    if (currentFilePath.isEmpty())
-        return saveFileAs();
-    return writeFile(currentFilePath);
+    return tr("Сохранить программу как...");
 }
 
-bool ProgTextView::saveFileAs()
+QString ProgTextView::saveDialogFilter() const
 {
-    const QString initialPath = currentFilePath.isEmpty() ? documentName : currentFilePath;
-    const QString filePath = QFileDialog::getSaveFileName(
-        this, tr("Сохранить программу как..."), initialPath,
-        tr("Program Files (*.c *.st);;C Files (*.c);;ST Files (*.st);;All Files (*)"));
-    if (filePath.isEmpty())
-        return false;
-    return writeFile(filePath);
+    return tr("Program Files (*.c *.st);;C Files (*.c);;ST Files (*.st);;All Files (*)");
 }
 
-bool ProgTextView::writeFile(const QString &filePath)
+QString ProgTextView::documentText() const
 {
-    QFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QMessageBox::critical(this, tr("Ошибка"), tr("Не удалось сохранить файл"));
-        return false;
-    }
-    QTextStream out(&file);
-    out << editor->toPlainText();
-    file.close();
+    return editor->toPlainText();
+}
 
-    currentFilePath = filePath;
-    documentName = QFileInfo(filePath).fileName();
-    if (documentName.isEmpty())
-        documentName = filePath;
-    modified = false;
-    updateTitle();
+void ProgTextView::onDocumentSaved(const QString &filePath, const QString &text)
+{
+    Q_UNUSED(filePath);
+    originalText = text;
     if (contextActions)
         contextActions->updateActionsState();
-    return true;
-}
-
-bool ProgTextView::isModified() const
-{
-    return modified;
-}
-
-QString ProgTextView::displayName() const
-{
-    return documentName;
+    updateTitle();
 }
 
 QList<QAction *> ProgTextView::textActions() const
@@ -145,40 +118,19 @@ void ProgTextView::showCustomContextMenu(const QPoint &pos)
     menu.exec(editor->mapToGlobal(pos));
 }
 
-void ProgTextView::closeEvent(QCloseEvent *event)
+QString ProgTextView::closeDialogTitle() const
 {
-    if (!modified) {
-        event->accept();
-        return;
-    }
+    return tr("Закрытие программы");
+}
 
-    QMessageBox msgBox(this);
-    msgBox.setIcon(QMessageBox::Question);
-    msgBox.setWindowTitle(tr("Закрытие программы"));
-    msgBox.setText(QString(tr("Программа \"%1\" была изменена."))
-                       .arg(documentName.isEmpty() ? tr("Программа") : documentName));
-    msgBox.setInformativeText(tr("Хотите сохранить изменения перед закрытием?"));
-
-    QPushButton *saveButton = msgBox.addButton(tr("Сохранить"), QMessageBox::AcceptRole);
-    QPushButton *discardButton = msgBox.addButton(tr("Закрыть без сохранения"), QMessageBox::DestructiveRole);
-    QPushButton *cancelButton = msgBox.addButton(tr("Отмена"), QMessageBox::RejectRole);
-    msgBox.setDefaultButton(cancelButton);
-    msgBox.exec();
-
-    if (msgBox.clickedButton() == saveButton) {
-        if (saveFile())
-            event->accept();
-        else
-            event->ignore();
-    } else if (msgBox.clickedButton() == discardButton) {
-        event->accept();
-    } else {
-        event->ignore();
-    }
+QString ProgTextView::closeDialogText() const
+{
+    return tr("Программа \"%1\" была изменена.")
+        .arg(documentName().isEmpty() ? tr("Программа") : documentName());
 }
 
 void ProgTextView::updateTitle()
 {
-    const QString baseName = documentName.isEmpty() ? tr("Программа") : documentName;
-    setWindowTitle(modified ? QStringLiteral("* %1").arg(baseName) : baseName);
+    const QString baseName = documentName().isEmpty() ? tr("Программа") : documentName();
+    setWindowTitle(isModified() ? QStringLiteral("* %1").arg(baseName) : baseName);
 }

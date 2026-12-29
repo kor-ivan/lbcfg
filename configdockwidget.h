@@ -26,15 +26,10 @@ public:
                               MainWindow *parent = nullptr);
 
     // QString config() const;
-    bool isModified() const override;
     void setConfig(const QString &yaml);
     bool openFile(const QString &filePath);
-    bool saveFile() override;
-    bool saveFileAs() override;
 
-    QString getCurrentFilePath() const;
     QString getPlcName() const;
-    QString displayName() const override;
 
     void onConfigureClicked();
     QList<QAction*> textActions() const override;
@@ -55,6 +50,15 @@ private slots:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
+    bool prepareForSave() override;
+    QString saveDialogTitle() const override;
+    QString saveDialogFilter() const override;
+    QString saveDialogStartPath() const override;
+    QString documentText() const override;
+    void onDocumentSaved(const QString &filePath, const QString &text) override;
+    void onCurrentFilePathChanged(const QString &filePath) override;
+    QString closeDialogTitle() const override;
+    QString closeDialogText() const override;
 
 private:
     plcManager *lbplc = nullptr;
@@ -84,11 +88,6 @@ private:
     QPushButton *uploadAllButton = nullptr;
     int selectedProg = -1;
     QString originalYaml;
-    bool modified = false;
-    QString plcName;
-    bool writeFile(const QString &filePath);
-
-    QString currentFilePath;
     void updateTitle();
     QStandardItemModel* createPlcModel(const QString &yamlText);
 
@@ -102,7 +101,6 @@ private:
     QAction *confAction = nullptr;
 
     void updateTasks();
-    void setCurrentFilePath(const QString &newPath);
     plc::CommandContext getCtxFromSelector();
 
     struct ProgramInfo {
