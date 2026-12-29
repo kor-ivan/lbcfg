@@ -1,10 +1,14 @@
 #include "progtextview.h"
 #include <QAction>
+#include <QCloseEvent>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFont>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QTextStream>
 #include <utility>
 #include "extractcontextmenu.h"
@@ -62,11 +66,41 @@ bool ProgTextView::openFile(const QString &filePath)
 
 bool ProgTextView::saveFile()
 {
-    return true;
+    if (currentFilePath.isEmpty())
+        return saveFileAs();
+    return writeFile(currentFilePath);
 }
 
 bool ProgTextView::saveFileAs()
 {
+    const QString initialPath = currentFilePath.isEmpty() ? documentName : currentFilePath;
+    const QString filePath = QFileDialog::getSaveFileName(
+        this, tr("Сохранить программу как..."), initialPath,
+        tr("Program Files (*.c *.st);;C Files (*.c);;ST Files (*.st);;All Files (*)"));
+    if (filePath.isEmpty())
+        return false;
+    return writeFile(filePath);
+}
+
+bool ProgTextView::writeFile(const QString &filePath)
+{
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        QMessageBox::critical(this, tr("Ошибка"), tr("Не удалось сохранить файл"));
+        return false;
+    }
+    QTextStream out(&file);
+    out << editor->toPlainText();
+    file.close();
+
+    currentFilePath = filePath;
+    documentName = QFileInfo(filePath).fileName();
+    if (documentName.isEmpty())
+        documentName = filePath;
+    modified = false;
+    updateTitle();
+    if (contextActions)
+        contextActions->updateActionsState();
     return true;
 }
 
@@ -109,6 +143,38 @@ void ProgTextView::showCustomContextMenu(const QPoint &pos)
     }
 
     menu.exec(editor->mapToGlobal(pos));
+}
+
+void ProgTextView::closeEvent(QCloseEvent *event)
+{
+    if (!modified) {
+        event->accept();
+        return;
+    }
+
+    QMessageBox msgBox(this);
+    msgBox.setIcon(QMessageBox::Question);
+    msgBox.setWindowTitle(tr("Закрытие программы"));
+    msgBox.setText(QString(tr("Программа \"%1\" была изменена."))
+                       .arg(documentName.isEmpty() ? tr("Программа") : documentName));
+    msgBox.setInformativeText(tr("Хотите сохранить изменения перед закрытием?"));
+
+    QPushButton *saveButton = msgBox.addButton(tr("Сохранить"), QMessageBox::AcceptRole);
+    QPushButton *discardButton = msgBox.addButton(tr("Закрыть без сохранения"), QMessageBox::DestructiveRole);
+    QPushButton *cancelButton = msgBox.addButton(tr("Отмена"), QMessageBox::RejectRole);
+    msgBox.setDefaultButton(cancelButton);
+    msgBox.exec();
+
+    if (msgBox.clickedButton() == saveButton) {
+        if (saveFile())
+            event->accept();
+        else
+            event->ignore();
+    } else if (msgBox.clickedButton() == discardButton) {
+        event->accept();
+    } else {
+        event->ignore();
+    }
 }
 
 void ProgTextView::updateTitle()

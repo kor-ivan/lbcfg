@@ -21,8 +21,12 @@ public:
     QString displayName() const override;
     QList<QAction*> textActions() const override;
 
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
 private:
     void showCustomContextMenu(const QPoint &pos);
+    bool writeFile(const QString &filePath);
     void updateTitle();
     QPlainTextEdit *editor = nullptr;
     QString currentFilePath;
