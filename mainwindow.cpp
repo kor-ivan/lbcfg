@@ -15,6 +15,7 @@
 #include "devicetreedockwidget.h"
 #include "discoverdockwidget.h"
 #include "configdockwidget.h"
+#include "progtextview.h"
 #include "plcmanager.h"
 #include "mainmenu.h"
 #include "logdockwidget.h"
@@ -36,6 +37,7 @@ public:
     QPointer<DiscoverDockWidget> discoverDock = nullptr;
     QPointer<LogDockWidget> logDock = nullptr;
     QMap<QString, ConfigDockWidget*> configDocks;
+    QMap<QString, ProgTextView*> progDocks;
     QMap<QString, WatchDockWidget*> watchDocks;
     MainMenu *menu = nullptr;
     FirmwareWidget *fwWidget = nullptr;
@@ -43,6 +45,7 @@ public:
     QMetaObject::Connection scanConnection;
 
     ConfigDockWidget* CreateConfDockWidget(const QString &key, const QString &name);
+    ProgTextView* OpenProgramFile(const QString &filePath);
     void CreateConfig(const plc::CommandContext &ctx, const QString &content = {});
     QList<QDockWidget*> getDocksInArea(Qt::DockWidgetArea area) const;
     void tabifyDockWidgetTo(QDockWidget *dock, Qt::DockWidgetArea area);
@@ -105,6 +108,33 @@ void MainWindowPrivate::CreateConfig(const plc::CommandContext &ctx, const QStri
     dock->show();
     dock->raise();
     // dock->setFocus();
+}
+
+ProgTextView *MainWindowPrivate::OpenProgramFile(const QString &filePath)
+{
+    const QString key = QFileInfo(filePath).absoluteFilePath();
+    ProgTextView *dock = progDocks.value(key, nullptr);
+    if (!dock) {
+        dock = new ProgTextView(QFileInfo(key).fileName(), q_ptr);
+        if (!dock->openFile(key)) {
+            delete dock;
+            return nullptr;
+        }
+        dock->setAttribute(Qt::WA_DeleteOnClose);
+        progDocks.insert(key, dock);
+        tabifyDockWidgetTo(dock, Qt::RightDockWidgetArea);
+
+        QObject::connect(dock, &QObject::destroyed, q_ptr, [this, key, dock]() {
+            debugApp() << "destroy ProgTextView: " << key;
+            progDocks.remove(key);
+            CommandManager::instance()->resetActiveDocument(dock);
+        });
+    }
+
+    dock->show();
+    dock->raise();
+    dock->setFocus();
+    return dock;
 }
 
 QList<QDockWidget *> MainWindowPrivate::getDocksInArea(Qt::DockWidgetArea area) const
@@ -408,6 +438,13 @@ DeviceTreeDockWidget *MainWindow::createTreeDockWidget()
             p->lbplc, &plcManager::scanDevice);
     connect(p->treeDock, &DeviceTreeDockWidget::requestConfig,
             p->lbplc, &plcManager::requestConfig);
+    connect(p->treeDock, &DeviceTreeDockWidget::requestProgramFile,
+            this, [this](const QString &filePath) {
+                if (!p->OpenProgramFile(filePath)) {
+                    QMessageBox::warning(this, tr("Ошибка"),
+                                         tr("Не удалось открыть файл программы:\n%1").arg(filePath));
+                }
+            });
 
     connect(p->lbplc, &plcManager::scanCompleted, this, [this]
             (const plc::CommandContext &ctx, const QMap<qsizetype, lbprocess::scaninfo> &scanData){
@@ -576,6 +613,11 @@ void MainWindow::initLanguage(QApplication &app)
 QList<ConfigDockWidget *> MainWindow::getConfigDocks() const
 {
     return p->configDocks.values();
+}
+
+QList<ProgTextView *> MainWindow::getProgDocks() const
+{
+    return p->progDocks.values();
 }
 
 QList<WatchDockWidget *> MainWindow::getWatchDocks() const

@@ -10,6 +10,7 @@ class DiscoverDockWidget;
 class LogDockWidget;
 class WatchDockWidget;
 class ConfigDockWidget;
+class ProgTextView;
 class QLabel;
 
 namespace plc {
@@ -36,6 +37,7 @@ public:
     LogDockWidget* createLogDockWidget();
     WatchDockWidget* createWatchDockWidget(const plc::CommandContext &ctx);
     QList<ConfigDockWidget*> getConfigDocks() const;
+    QList<ProgTextView*> getProgDocks() const;
     QList<WatchDockWidget*> getWatchDocks() const;
 
     void editFirmwareRepositorySettings(const bool whithOutDialog = false);

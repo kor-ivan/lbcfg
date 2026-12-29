@@ -65,6 +65,7 @@ set(LIB_SOURCES
         resources.qrc
         version.h.in
         lbcfg_global.h
+        progtextview.h progtextview.cpp
 )
 
 # === АВТО-ВЕРСИЯ: Создаем таргет для ежесборочной проверки Git и типа сборки ===

@@ -59,9 +59,30 @@ DeviceTreeDockWidget::DeviceTreeDockWidget(QWidget *parent)
     connect(treeView, &QTreeView::doubleClicked, this,
             [this](const QModelIndex &index){
                 if (!index.isValid()) return;
-                if (!index.parent().isValid()){
+                if (!index.parent().isValid()) {
                     emit requestConfig(index.data(ctxRole).value<plc::CommandContext>());
+                    return;
                 }
+
+                if (index.data(FileItemRole).toBool()) {
+                    const QString filePath = index.data(FilePathRole).toString();
+                    if (!filePath.isEmpty())
+                        emit requestProgramFile(filePath);
+                    return;
+                }
+
+                QModelIndex programIndex;
+                if (index.data(ProgramItemRole).toBool())
+                    programIndex = index;
+                else if (index.data(ProgramPathItemRole).toBool())
+                    programIndex = index.parent();
+
+                if (!programIndex.isValid())
+                    return;
+
+                const QString filePath = programIndex.data(ProgramPathRole).toString();
+                if (!filePath.isEmpty())
+                    emit requestProgramFile(filePath);
             }
             );
     connect(lbplc, &plcManager::showMessage, this, [this](const QString &title, const QString &message){

@@ -49,6 +49,7 @@ private:
     QAction *createWatch = nullptr;
     QMenu *watchMenu = nullptr;
     QMenu *confMenu = nullptr;
+    QMenu *progMenu = nullptr;
 
 };
 

@@ -1,6 +1,7 @@
 #include "mainmenu.h"
 #include "commandmanager.h"
 #include "configdockwidget.h"
+#include "progtextview.h"
 #include <QApplication>
 #include <QMessageBox>
 #include "mainwindow.h"
@@ -226,6 +227,10 @@ void MainMenu::initViewMenu(QMenuBar *menuBar)
     confMenu->setEnabled(false);
     viewMenu->addMenu(confMenu);
 
+    progMenu = new QMenu(tr("Открытые программы"), viewMenu);
+    progMenu->setEnabled(false);
+    viewMenu->addMenu(progMenu);
+
     connect(viewMenu, &QMenu::aboutToShow, this, &MainMenu::onViewMenuAboutToShow);
 }
 
@@ -447,6 +452,32 @@ void MainMenu::onViewMenuAboutToShow()
         }
     }else{
         confMenu->setEnabled(false);
+    }
+
+    progMenu->clear();
+    QList<ProgTextView*> openProg = p_mainWindow->getProgDocks();
+
+    if (!openProg.isEmpty()) {
+        progMenu->setEnabled(true);
+
+        for (ProgTextView *dock : std::as_const(openProg)) {
+            QAction *docAct = progMenu->addAction(dock->displayName());
+
+            // Если этот файл сейчас редактируется (активен) — ставим галочку
+            if (CommandManager::instance()->getActiveDocument() == dock) {
+                docAct->setCheckable(true);
+                docAct->setChecked(true);
+            }
+
+            // По клику переключаемся на этот файл
+            connect(docAct, &QAction::triggered, this, [dock]() {
+                dock->show();
+                dock->raise();
+                dock->setFocus();
+            });
+        }
+    } else {
+        progMenu->setEnabled(false);
     }
 }
 

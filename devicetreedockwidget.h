@@ -36,6 +36,7 @@ signals:
     // void requestFlash(const plc::CommandContext &ctx);
     void requestFlashAll(const plc::CommandContext &ctx, const QStringList &otaSlots = {}, const bool pathRequest = true);
     void requestFboot(const plc::CommandContext &ctx);
+    void requestProgramFile(const QString &filePath);
 
 private slots:
     void showContextMenu(const QPoint& pos);
