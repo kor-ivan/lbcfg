@@ -1,24 +1,15 @@
 #include "yamltextview.h"
 #include <QAction>
-#include <QCoreApplication>
 #include <QKeySequence>
 #include <QMenu>
 #include <QVBoxLayout>
 #include <QTextBlock>
+#include "extractcontextmenu.h"
 #include "logmanager.h"
 #include "commandmanager.h"
 #include "yamlhighlighter.h"
 #include "appsettings.h"
 #include <utility>
-
-namespace {
-QString standardActionText(const QString &text, QKeySequence::StandardKey key)
-{
-    if (QCoreApplication::testAttribute(Qt::AA_DontShowShortcutsInContextMenus))
-        return text;
-    return text + QLatin1Char('\t') + QKeySequence(key).toString(QKeySequence::NativeText);
-}
-}
 
 yamlTextView::yamlTextView(QWidget *parent)
     : QWidget{parent}
@@ -45,91 +36,7 @@ yamlTextView::yamlTextView(QWidget *parent)
     connect(editor, &QTextEdit::textChanged,
             this, &yamlTextView::TextChanged);
 
-    createTextActions();
-}
-
-void yamlTextView::createTextActions()
-{
-    auto addTextAction = [this](const QString &text, QKeySequence::StandardKey key,
-                                const char *objectName, void (QTextEdit::*slot)()) {
-        QAction *action = new QAction(standardActionText(text, key), this);
-        action->setObjectName(QLatin1String(objectName));
-        connect(action, &QAction::triggered, editor, slot);
-        persistentTextActions.append(action);
-        return action;
-    };
-    auto addSeparator = [this]() {
-        QAction *separator = new QAction(this);
-        separator->setSeparator(true);
-        persistentTextActions.append(separator);
-    };
-
-    undoAction = addTextAction(
-        QCoreApplication::translate("QWidgetTextControl", "&Undo"),
-        QKeySequence::Undo, "edit-undo", &QTextEdit::undo);
-    redoAction = addTextAction(
-        QCoreApplication::translate("QWidgetTextControl", "&Redo"),
-        QKeySequence::Redo, "edit-redo", &QTextEdit::redo);
-    addSeparator();
-    cutAction = addTextAction(
-        QCoreApplication::translate("QWidgetTextControl", "Cu&t"),
-        QKeySequence::Cut, "edit-cut", &QTextEdit::cut);
-    copyAction = addTextAction(
-        QCoreApplication::translate("QWidgetTextControl", "&Copy"),
-        QKeySequence::Copy, "edit-copy", &QTextEdit::copy);
-    pasteAction = addTextAction(
-        QCoreApplication::translate("QWidgetTextControl", "&Paste"),
-        QKeySequence::Paste, "edit-paste", &QTextEdit::paste);
-
-    deleteAction = new QAction(
-        QCoreApplication::translate("QWidgetTextControl", "Delete"), this);
-    deleteAction->setObjectName(QStringLiteral("edit-delete"));
-    connect(deleteAction, &QAction::triggered, this, [this]() {
-        QTextCursor cursor = editor->textCursor();
-        if (cursor.hasSelection())
-            cursor.removeSelectedText();
-    });
-    persistentTextActions.append(deleteAction);
-
-    addSeparator();
-    selectAllAction = addTextAction(
-        QCoreApplication::translate("QWidgetTextControl", "Select All"),
-        QKeySequence::SelectAll, "select-all", &QTextEdit::selectAll);
-
-    connect(editor, &QTextEdit::undoAvailable, this, [this](bool) { updateTextActionsState(); });
-    connect(editor, &QTextEdit::redoAvailable, this, [this](bool) { updateTextActionsState(); });
-    connect(editor, &QTextEdit::copyAvailable, this, [this](bool) { updateTextActionsState(); });
-    connect(editor, &QTextEdit::selectionChanged, this, [this]() { updateTextActionsState(); });
-    connect(editor, &QTextEdit::textChanged, this, [this]() { updateTextActionsState(); });
-
-    updateTextActionsState();
-}
-
-void yamlTextView::updateTextActionsState() const
-{
-    if (!editor)
-        return;
-
-    const bool readOnly = editor->isReadOnly();
-    const bool hasSelection = editor->textCursor().hasSelection();
-    QTextDocument *doc = editor->document();
-
-    if (undoAction)
-        undoAction->setEnabled(!readOnly && doc && doc->isUndoRedoEnabled()
-                               && doc->availableUndoSteps() > 0);
-    if (redoAction)
-        redoAction->setEnabled(!readOnly && doc && doc->isUndoRedoEnabled()
-                               && doc->availableRedoSteps() > 0);
-    if (cutAction)
-        cutAction->setEnabled(!readOnly && hasSelection);
-    if (copyAction)
-        copyAction->setEnabled(hasSelection);
-    if (pasteAction)
-        pasteAction->setEnabled(!readOnly && editor->canPaste());
-    if (deleteAction)
-        deleteAction->setEnabled(!readOnly && hasSelection);
-    if (selectAllAction)
-        selectAllAction->setEnabled(doc && !doc->isEmpty());
+    contextActions = new ExtractContextMenu(editor, this);
 }
 
 void yamlTextView::setText(const QString &yaml)
@@ -190,8 +97,10 @@ void yamlTextView::scrollToLine(int lineNumber)
 
 QList<QAction *> yamlTextView::textActions() const
 {
-    updateTextActionsState();
-    return persistentTextActions;
+    if (!contextActions)
+        return {};
+    contextActions->updateActionsState();
+    return contextActions->actions();
 }
 
 QString yamlTextView::text() const

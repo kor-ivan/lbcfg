@@ -53,6 +53,7 @@ set(LIB_SOURCES
         logmanager.h logmanager.cpp
         logdockwidget.h logdockwidget.cpp
         yamltextview.h yamltextview.cpp
+        extractcontextmenu.h extractcontextmenu.cpp
         varview.h varview.cpp
         deviceview.h deviceview.cpp
         watchdockwidget.h watchdockwidget.cpp
