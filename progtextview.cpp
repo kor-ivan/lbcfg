@@ -94,7 +94,8 @@ void ProgTextView::showCustomContextMenu(const QPoint &pos)
         return;
     contextActions->updateActionsState();
     QMenu menu(this);
-    for (QAction *action : contextActions->actions())
+    auto actions = contextActions->actions();
+    for (QAction *action : std::as_const(actions))
         menu.addAction(action);
 
     QAction *saveAction = CommandManager::instance()->getSaveAction();
