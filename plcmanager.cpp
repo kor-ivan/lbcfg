@@ -286,6 +286,120 @@ void plcManager::startRestartAll(const plc::CommandContext &ctx)
     prc->run(lbprocess::restartall);
 }
 
+plcManager::ProgramOperation plcManager::programOperationFromMode(lbupload::Mode mode)
+{
+    switch (mode) {
+    case lbupload::Mode::Build:
+        return ProgramOperation::Build;
+    case lbupload::Mode::BuildAll:
+        return ProgramOperation::BuildAll;
+    case lbupload::Mode::Upload:
+        return ProgramOperation::Upload;
+    case lbupload::Mode::UploadAll:
+        return ProgramOperation::UploadAll;
+    }
+    return ProgramOperation::Build;
+}
+
+QString plcManager::programOperationTitle(ProgramOperation operation)
+{
+    switch (operation) {
+    case ProgramOperation::Build:
+        return tr("Сборка");
+    case ProgramOperation::BuildAll:
+        return tr("Сборка всех программ");
+    case ProgramOperation::Upload:
+        return tr("Загрузка");
+    case ProgramOperation::UploadAll:
+        return tr("Загрузка всех программ");
+    }
+    return tr("Операция");
+}
+
+bool plcManager::startBuild(const lbupload::request &req)
+{
+    return startProgramOperation(lbupload::Mode::Build, nullptr, req);
+}
+
+bool plcManager::startBuildAll(const lbupload::request &req)
+{
+    return startProgramOperation(lbupload::Mode::BuildAll, nullptr, req);
+}
+
+bool plcManager::startUpload(const plc::CommandContext &ctx, const lbupload::request &req)
+{
+    return startProgramOperation(lbupload::Mode::Upload, &ctx, req);
+}
+
+bool plcManager::startUploadAll(const plc::CommandContext &ctx, const lbupload::request &req)
+{
+    return startProgramOperation(lbupload::Mode::UploadAll, &ctx, req);
+}
+
+bool plcManager::isProgramOperationRunning() const
+{
+    return !activeProgramOperation.isNull();
+}
+
+plcManager::ProgramOperation plcManager::currentProgramOperation() const
+{
+    return m_programOperation;
+}
+
+bool plcManager::startProgramOperation(lbupload::Mode mode, const plc::CommandContext *ctx,
+                                       const lbupload::request &req)
+{
+    if (activeProgramOperation) {
+        emit eventOccurred(tr("Операция сборки/загрузки уже выполняется"));
+        return false;
+    }
+
+    auto *operation = new lbupload(this);
+    const bool needsClient = (mode == lbupload::Mode::Upload || mode == lbupload::Mode::UploadAll);
+    const bool usesRtu = needsClient && m_mode == ConnectionMode::RTUMode;
+    if (needsClient && ctx) {
+        if (!configureClientTransport(operation->getLBclient(), *ctx)) {
+            delete operation;
+            return false;
+        }
+        if (ctx->isSlot())
+            operation->getLBclient()->setSlot(ctx->slot);
+    }
+
+    const ProgramOperation kind = programOperationFromMode(mode);
+    connect(operation, &lbupload::outputLine, this, [this](const QString &line) {
+        logApp() << line;
+        emit programOutputLine(line);
+    });
+    connect(operation, &lbupload::finished, this,
+            [this, operation, kind, usesRtu](int code) {
+                if (activeProgramOperation == operation)
+                    activeProgramOperation.clear();
+
+                if (usesRtu)
+                    emit rtuBusyChanged(false);
+
+                const QString title = programOperationTitle(kind);
+                const QString message = code == 0
+                    ? tr("%1 завершена").arg(title)
+                    : tr("%1 завершена с ошибкой (код %2)").arg(title).arg(code);
+                logApp() << message;
+                emit programOperationFinished(kind, code);
+                if (code == 0)
+                    emit eventOccurred(message);
+                else
+                    emit errorOccurred(message);
+                operation->deleteLater();
+            });
+
+    activeProgramOperation = operation;
+    m_programOperation = kind;
+    logApp() << tr("Запуск операции:") << programOperationTitle(kind);
+    emit programOperationStarted(kind);
+    operation->run(mode, req);
+    return true;
+}
+
 void plcManager::startLog(const plc::CommandContext &ctx, const QString &flag, const QString &fileName)
 {
     if (activeLogClient){

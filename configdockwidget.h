@@ -87,6 +87,7 @@ private:
     QPushButton *uploadButton = nullptr;
     QPushButton *uploadAllButton = nullptr;
     int selectedProg = -1;
+    bool m_hasPrograms = false;
     QString originalYaml;
     void updateTitle();
     QStandardItemModel* createPlcModel(const QString &yamlText);
@@ -113,6 +114,9 @@ private:
     void refreshPrograms();
     void rebuildProgramMenu(const QList<ProgramInfo> &programs);
     void updateProgramLabels();
+    void updateProgramButtons();
+    bool ensureConfigurationSavedForProgramOperation();
+    lbupload::request makeProgramRequest(int prog) const;
 };
 
 #endif // CONFIGDOCKWIDGET_H

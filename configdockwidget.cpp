@@ -207,21 +207,64 @@ ConfigDockWidget::ConfigDockWidget(const QString &name, MainWindow *parent)
         refreshPrograms();
     });
     connect(buildButton, &QPushButton::clicked, this, [this]() {
-        debugApp() << "Build button pressed"
-                   << (selectedProg >= 0 ? QStringLiteral("prg%1").arg(selectedProg)
-                                         : QStringLiteral("(no program)"));
+        if (!lbplc)
+            return;
+        if (selectedProg < 0) {
+            QMessageBox::warning(this, tr("Внимание"), tr("Программа не выбрана."));
+            return;
+        }
+        if (!ensureConfigurationSavedForProgramOperation())
+            return;
+        debugApp() << "Build button pressed" << QStringLiteral("prg%1").arg(selectedProg);
+        lbplc->startBuild(makeProgramRequest(selectedProg));
     });
-    connect(buildAllButton, &QPushButton::clicked, this, []() {
+    connect(buildAllButton, &QPushButton::clicked, this, [this]() {
+        if (!lbplc)
+            return;
+        if (!ensureConfigurationSavedForProgramOperation())
+            return;
         debugApp() << "BuildAll button pressed";
+        lbplc->startBuildAll(makeProgramRequest(-1));
     });
     connect(uploadButton, &QPushButton::clicked, this, [this]() {
-        debugApp() << "Upload button pressed"
-                   << (selectedProg >= 0 ? QStringLiteral("prg%1").arg(selectedProg)
-                                         : QStringLiteral("(no program)"));
+        if (!lbplc)
+            return;
+        if (selectedProg < 0) {
+            QMessageBox::warning(this, tr("Внимание"), tr("Программа не выбрана."));
+            return;
+        }
+        if (!ensureConfigurationSavedForProgramOperation())
+            return;
+        const plc::CommandContext ctx = getCtxFromSelector();
+        if (ctx.ipv6.isNull()) {
+            QMessageBox::warning(this, tr("Внимание"),
+                                 tr("Не удалось определить адрес выбранного ПЛК."));
+            return;
+        }
+        debugApp() << "Upload button pressed" << QStringLiteral("prg%1").arg(selectedProg);
+        lbplc->startUpload(ctx, makeProgramRequest(selectedProg));
     });
-    connect(uploadAllButton, &QPushButton::clicked, this, []() {
+    connect(uploadAllButton, &QPushButton::clicked, this, [this]() {
+        if (!lbplc)
+            return;
+        if (!ensureConfigurationSavedForProgramOperation())
+            return;
+        const plc::CommandContext ctx = getCtxFromSelector();
+        if (ctx.ipv6.isNull()) {
+            QMessageBox::warning(this, tr("Внимание"),
+                                 tr("Не удалось определить адрес выбранного ПЛК."));
+            return;
+        }
         debugApp() << "UploadAll button pressed";
+        lbplc->startUploadAll(ctx, makeProgramRequest(-1));
     });
+
+    if (lbplc) {
+        connect(lbplc, &plcManager::programOperationStarted, this,
+                [this](plcManager::ProgramOperation) { updateProgramButtons(); });
+        connect(lbplc, &plcManager::programOperationFinished, this,
+                [this](plcManager::ProgramOperation, int) { updateProgramButtons(); });
+    }
 
     connect(plcSelector, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ConfigDockWidget::scrollToSelectedPlc);
@@ -866,16 +909,8 @@ void ConfigDockWidget::refreshPrograms()
         return;
 
     const QList<ProgramInfo> programs = collectPrograms();
-    const bool hasPrograms = !programs.isEmpty();
-
-    for (QWidget *button : {static_cast<QWidget *>(progButton),
-                            static_cast<QWidget *>(buildButton),
-                            static_cast<QWidget *>(buildAllButton),
-                            static_cast<QWidget *>(uploadButton),
-                            static_cast<QWidget *>(uploadAllButton)}) {
-        if (button)
-            button->setEnabled(hasPrograms);
-    }
+    m_hasPrograms = !programs.isEmpty();
+    updateProgramButtons();
 
     bool stillAvailable = false;
     for (const ProgramInfo &p : programs) {
@@ -958,6 +993,49 @@ void ConfigDockWidget::updateProgramLabels()
         if (progButton)
             progButton->setToolTip(tr("Выбрать программу"));
     }
+}
+
+void ConfigDockWidget::updateProgramButtons()
+{
+    const bool enabled = m_hasPrograms && lbplc
+                         && !lbplc->isProgramOperationRunning();
+    for (QWidget *button : {static_cast<QWidget *>(progButton),
+                            static_cast<QWidget *>(buildButton),
+                            static_cast<QWidget *>(buildAllButton),
+                            static_cast<QWidget *>(uploadButton),
+                            static_cast<QWidget *>(uploadAllButton)}) {
+        if (button)
+            button->setEnabled(enabled);
+    }
+}
+
+bool ConfigDockWidget::ensureConfigurationSavedForProgramOperation()
+{
+    if (!isModified() && !getCurrentFilePath().isEmpty())
+        return true;
+
+    QMessageBox msgBox(QMessageBox::Question,
+                       tr("Внимание"),
+                       tr("Конфигурация была изменена или не сохранена.\n"
+                          "Сохранить перед сборкой или загрузкой?"),
+                       QMessageBox::Ok | QMessageBox::Cancel,
+                       this);
+    if (msgBox.exec() != QMessageBox::Ok)
+        return false;
+    return saveFile();
+}
+
+lbupload::request ConfigDockWidget::makeProgramRequest(int prog) const
+{
+    lbupload::request req;
+    const QString yamlFile = getCurrentFilePath();
+    req.yamlFile = yamlFile;
+    req.yamlHost = plcSelector ? plcSelector->currentText() : QString();
+    if (!yamlFile.isEmpty())
+        req.progPath = QFileInfo(yamlFile).absolutePath();
+    if (prog >= 0)
+        req.prog = QString::number(prog);
+    return req;
 }
 
 void ConfigDockWidget::onCurrentFilePathChanged(const QString &newPath)

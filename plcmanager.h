@@ -6,6 +6,7 @@
 #include "lbprocess.h"
 #include "discover.h"
 #include "lbclient.h"
+#include "lbupload.h"
 
 class WatchSession;
 
@@ -50,6 +51,14 @@ public:
         RTUMode
     };
     Q_ENUM(ConnectionMode)
+
+    enum class ProgramOperation {
+        Build,
+        BuildAll,
+        Upload,
+        UploadAll
+    };
+    Q_ENUM(ProgramOperation)
     static plcManager* instanse()
     {
         static plcManager inst;
@@ -74,6 +83,13 @@ public:
     void startLog (const plc::CommandContext &ctx, const QString &flag, const QString &fileName = {});
     void stopLog();
     void startDiscoverRTU(const RtuProfileList &profiles, const int startAddr, const int endAddr, const int timeOut);
+
+    bool startBuild(const lbupload::request &req);
+    bool startBuildAll(const lbupload::request &req);
+    bool startUpload(const plc::CommandContext &ctx, const lbupload::request &req);
+    bool startUploadAll(const plc::CommandContext &ctx, const lbupload::request &req);
+    bool isProgramOperationRunning() const;
+    ProgramOperation currentProgramOperation() const;
 
     template <typename F>
     void lbc_executeCommand(const plc::CommandContext &ctx,
@@ -143,6 +159,10 @@ signals:
     void restartAllCompleted(const plc::CommandContext &ctx);
     void activeWatchChanged(const QStringList &keys);
 
+    void programOperationStarted(plcManager::ProgramOperation operation);
+    void programOutputLine(const QString &line);
+    void programOperationFinished(plcManager::ProgramOperation operation, int code);
+
     void connectionModeChanged(plcManager::ConnectionMode mode);
     // void rtuProfilesUpdated(const RtuProfileList &profiles);
     // void serialPortsUpdated(const SerialPortList &ports);
@@ -161,6 +181,12 @@ private:
     static constexpr int port = 502;
     bool discoverRunning = false;
     QPointer<discover> activeDiscover;
+    QPointer<lbupload> activeProgramOperation;
+    ProgramOperation m_programOperation = ProgramOperation::Build;
+    bool startProgramOperation(lbupload::Mode mode, const plc::CommandContext *ctx,
+                               const lbupload::request &req);
+    static ProgramOperation programOperationFromMode(lbupload::Mode mode);
+    static QString programOperationTitle(ProgramOperation operation);
     QPointer<LBclient> activeOtaClient;
     QPointer<lbprocess> prcActiveOtaClient;
     QPointer<LBclient> activeLogClient;
