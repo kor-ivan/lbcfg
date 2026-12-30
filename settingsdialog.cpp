@@ -12,7 +12,10 @@
 #include <QTabWidget>
 #include <QSpinBox>
 #include <QMessageBox>
+#include <QFileDialog>
 #include "appsettings.h"
+#include "plcmanager.h"
+#include "lbtoolchain.h"
 #include "mainwindow.h"
 #include "commandmanager.h"
 #include "logmanager.h"
@@ -21,6 +24,19 @@
 #include "discoverdockwidget.h"
 #include "progtextview.h"
 
+
+namespace {
+bool sameToolchainPath(const QString &a, const QString &b)
+{
+    const QString ca = QDir::cleanPath(a);
+    const QString cb = QDir::cleanPath(b);
+#ifdef Q_OS_WIN
+    return ca.compare(cb, Qt::CaseInsensitive) == 0;
+#else
+    return ca == cb;
+#endif
+}
+}
 
 SettingsDialog::SettingsDialog(QWidget *parent)
     :QDialog(parent), p_mainWindow(qobject_cast<MainWindow*>(parent))
@@ -251,6 +267,8 @@ void SettingsDialog::setupUi()
     sidebarMenu->addItem(new QListWidgetItem(
         style()->standardIcon(QStyle::SP_FileDialogDetailedView), tr("Программы")));
     sidebarMenu->addItem(new QListWidgetItem(
+        style()->standardIcon(QStyle::SP_ComputerIcon), tr("Тулчейн")));
+    sidebarMenu->addItem(new QListWidgetItem(
         style()->standardIcon(QStyle::SP_FileDialogContentsView), tr("Логи")));
     sidebarMenu->addItem(new QListWidgetItem(
         style()->standardIcon(QStyle::SP_MessageBoxInformation), tr("Язык")));
@@ -264,6 +282,7 @@ void SettingsDialog::setupUi()
     pagesContainer->addWidget(createFirmwareSettings());
     pagesContainer->addWidget(createYAMLSettings());
     pagesContainer->addWidget(createProgramSettings());
+    pagesContainer->addWidget(createToolchainSettings());
     pagesContainer->addWidget(createLogSettings());
     pagesContainer->addWidget(createLanguageSettings());
     pagesContainer->addWidget(createRtuSettings());
@@ -584,6 +603,260 @@ QWidget *SettingsDialog::createProgramSettings()
     layout->addWidget(tabWidget);
     layout->addStretch();
     return page;
+}
+
+QWidget *SettingsDialog::createToolchainSettings()
+{
+    auto *page = new QWidget(this);
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(new QLabel(tr("<h3>Тулчейн xtensa-esp-elf</h3>"), page));
+
+    auto *formLayout = new QFormLayout();
+    formLayout->setContentsMargins(0, 5, 0, 5);
+    formLayout->setSpacing(8);
+    formLayout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
+    auto *versionLabel = new QLabel(lbtoolchain::version(), page);
+    versionLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    formLayout->addRow(tr("Версия:"), versionLabel);
+
+    auto *gccLabel = new QLabel(lbtoolchain::gccNeed(), page);
+    gccLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    formLayout->addRow(tr("Требуемый gcc:"), gccLabel);
+
+    toolchainStatusLabel = new QLabel(page);
+    toolchainStatusLabel->setWordWrap(true);
+    toolchainStatusLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    formLayout->addRow(tr("Статус:"), toolchainStatusLabel);
+
+    toolchainBinLabel = new QLabel(page);
+    toolchainBinLabel->setWordWrap(true);
+    toolchainBinLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    toolchainBinLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    formLayout->addRow(tr("Используемый bin:"), toolchainBinLabel);
+
+    const QString cacheText = QDir::toNativeSeparators(lbtoolchain::cacheRoot());
+    auto *cacheLabel = new QLabel(cacheText, page);
+    cacheLabel->setWordWrap(true);
+    cacheLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    cacheLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    cacheLabel->setToolTip(cacheText);
+    formLayout->addRow(tr("Путь кэша:"), cacheLabel);
+
+    layout->addLayout(formLayout);
+
+    toolchainExternalLabel = new QLabel(page);
+    toolchainExternalLabel->setWordWrap(true);
+    toolchainExternalLabel->setStyleSheet("color: #b26a00;");
+    layout->addWidget(toolchainExternalLabel);
+
+    auto *buttonsLayout = new QHBoxLayout();
+    buttonsLayout->setContentsMargins(0, 0, 0, 0);
+    buttonsLayout->setSpacing(8);
+
+    btnToolchainInstall = new QPushButton(tr("Установить"), page);
+    btnToolchainInstallFromArchive = new QPushButton(tr("Установить из архива…"), page);
+    btnToolchainVerify = new QPushButton(tr("Проверить"), page);
+    btnToolchainRemove = new QPushButton(tr("Удалить"), page);
+
+    buttonsLayout->addWidget(btnToolchainInstall);
+    buttonsLayout->addWidget(btnToolchainInstallFromArchive);
+    buttonsLayout->addWidget(btnToolchainVerify);
+    buttonsLayout->addWidget(btnToolchainRemove);
+    buttonsLayout->addStretch();
+    layout->addLayout(buttonsLayout);
+    layout->addStretch();
+
+    auto *mgr = plcManager::instanse();
+
+    connect(btnToolchainInstall, &QPushButton::clicked, this, [mgr]() {
+        mgr->installToolchain();
+    });
+
+    connect(btnToolchainInstallFromArchive, &QPushButton::clicked, this, [this, mgr]() {
+        const QString file = QFileDialog::getOpenFileName(
+            this, tr("Выбрать архив тулчейна"), QString(),
+            tr("Архивы тулчейна (*.zip *.tar.xz *.tar.gz *.tar.bz2);;Все файлы (*)"));
+        if (file.isEmpty())
+            return;
+        lbtoolchain::request req;
+        req.fromFile = file;
+        mgr->installToolchain(req);
+    });
+
+    connect(btnToolchainVerify, &QPushButton::clicked, this, [mgr]() {
+        mgr->verifyToolchain();
+    });
+
+    connect(btnToolchainRemove, &QPushButton::clicked, this, [this, mgr]() {
+        const QString text = tr("Удалить установленный тулчейн и все сохранённые "
+                                "архивы из кэша?\n%1")
+                                 .arg(QDir::toNativeSeparators(lbtoolchain::cacheRoot()));
+        if (QMessageBox::question(this, tr("Удаление тулчейна"), text,
+                                  QMessageBox::Yes | QMessageBox::No,
+                                  QMessageBox::No) != QMessageBox::Yes)
+            return;
+        mgr->removeToolchain();
+    });
+
+    connect(mgr, &plcManager::toolchainOperationStarted, this,
+            [this](plcManager::ToolchainOperation) { updateToolchainUi(); });
+    connect(mgr, &plcManager::toolchainStageChanged, this,
+            [this](lbtoolchain::Stage) { updateToolchainUi(); });
+    connect(mgr, &plcManager::toolchainProgressChanged, this,
+            [this, mgr](qint64 received, qint64 total) {
+                if (!toolchainStatusLabel
+                    || mgr->currentToolchainOperation() != plcManager::ToolchainOperation::Install)
+                    return;
+                const int percent = total > 0
+                    ? qBound(0, static_cast<int>((received * 100) / total), 100)
+                    : 0;
+                if (mgr->toolchainStage() == lbtoolchain::Stage::Downloading)
+                    toolchainStatusLabel->setToolTip(
+                        tr("Загрузка архива тулчейна: %1%").arg(percent));
+                else if (mgr->toolchainStage() == lbtoolchain::Stage::Hashing)
+                    toolchainStatusLabel->setToolTip(
+                        tr("Проверка SHA-256 архива: %1%").arg(percent));
+            });
+    connect(mgr, &plcManager::toolchainStatusChanged,
+            this, &SettingsDialog::updateToolchainUi);
+    connect(mgr, &plcManager::toolchainOperationFinished, this,
+            [this](plcManager::ToolchainOperation, bool, bool, const QString &) {
+                updateToolchainUi();
+            });
+    connect(mgr, &plcManager::programOperationStarted, this,
+            [this](plcManager::ProgramOperation) { updateToolchainUi(); });
+    connect(mgr, &plcManager::programOperationFinished, this,
+            [this](plcManager::ProgramOperation, int) { updateToolchainUi(); });
+
+    updateToolchainUi();
+    return page;
+}
+
+void SettingsDialog::updateToolchainUi()
+{
+    if (!toolchainStatusLabel || !btnToolchainInstall)
+        return;
+
+    auto *mgr = plcManager::instanse();
+    const bool busy = mgr->isToolchainOperationRunning();
+    const bool programBusy = mgr->isProgramOperationRunning();
+    const bool installed = lbtoolchain::isInstalled();
+    const bool cacheExists = QDir(lbtoolchain::cacheRoot()).exists();
+
+    QString statusText;
+    QString statusTip;
+    QString statusColor = "#6c757d";
+    if (busy) {
+        switch (mgr->currentToolchainOperation()) {
+        case plcManager::ToolchainOperation::Install:
+            statusText = tr("Идёт установка…");
+            break;
+        case plcManager::ToolchainOperation::Verify:
+            statusText = tr("Идёт проверка…");
+            statusTip = tr("Проверка тулчейна…");
+            break;
+        case plcManager::ToolchainOperation::Remove:
+            statusText = tr("Идёт удаление…");
+            statusTip = tr("Удаление тулчейна…");
+            break;
+        case plcManager::ToolchainOperation::None:
+            statusText = tr("Идёт операция…");
+            break;
+        }
+        statusColor = "#0056b3";
+
+        if (mgr->currentToolchainOperation() == plcManager::ToolchainOperation::Install) {
+            const qint64 received = mgr->toolchainProgressReceived();
+            const qint64 total = mgr->toolchainProgressTotal();
+            const int percent = total > 0
+                ? qBound(0, static_cast<int>((received * 100) / total), 100)
+                : 0;
+            switch (mgr->toolchainStage()) {
+            case lbtoolchain::Stage::Checking:
+                statusTip = tr("Подготовка к установке…");
+                break;
+            case lbtoolchain::Stage::Downloading:
+                statusTip = tr("Загрузка архива тулчейна: %1%").arg(percent);
+                break;
+            case lbtoolchain::Stage::Hashing:
+                statusTip = tr("Проверка SHA-256 архива: %1%").arg(percent);
+                break;
+            case lbtoolchain::Stage::Unpacking:
+                statusTip = tr("Распаковка архива тулчейна…");
+                break;
+            case lbtoolchain::Stage::Validating:
+                statusTip = tr("Проверка тулчейна…");
+                break;
+            case lbtoolchain::Stage::Committing:
+                statusTip = tr("Завершение установки…");
+                break;
+            case lbtoolchain::Stage::Idle:
+            case lbtoolchain::Stage::Done:
+            case lbtoolchain::Stage::Failed:
+            case lbtoolchain::Stage::Cancelled:
+                if (statusTip.isEmpty())
+                    statusTip = tr("Установка тулчейна…");
+                break;
+            }
+        }
+    } else {
+        const lbtoolchain::status st = mgr->toolchainStatus();
+        const QString lastError = mgr->toolchainLastError();
+        if (st.installed) {
+            if (!st.gccVersion.isEmpty()) {
+                statusText = tr("Установлен и проверен (gcc %1)").arg(st.gccVersion);
+            } else {
+                statusText = tr("Установлен");
+            }
+            statusColor = "#198754";
+        } else if (!st.error.isEmpty()) {
+            statusText = tr("Проверка не пройдена: %1").arg(st.error);
+            statusColor = "#b02a37";
+        } else if (!lastError.isEmpty()) {
+            statusText = tr("Ошибка: %1").arg(lastError);
+            statusColor = "#b02a37";
+        } else if (installed) {
+            statusText = tr("Установлен (проверка не выполнялась)");
+            statusColor = "#198754";
+        } else {
+            statusText = tr("Не установлен");
+        }
+    }
+    toolchainStatusLabel->setText(statusText);
+    toolchainStatusLabel->setToolTip(statusTip);
+    toolchainStatusLabel->setStyleSheet(QString("color: %1;").arg(statusColor));
+
+    QString resolveError;
+    const QString bin = lbtoolchain::resolve(QString(), &resolveError);
+    const bool external = !bin.isEmpty()
+                          && !sameToolchainPath(bin, lbtoolchain::binDir());
+    if (bin.isEmpty()) {
+        toolchainBinLabel->setText(
+            resolveError.isEmpty() ? tr("не найден") : resolveError);
+        toolchainBinLabel->setToolTip(QString());
+    } else {
+        const QString binText = QDir::toNativeSeparators(bin);
+        toolchainBinLabel->setText(binText);
+        toolchainBinLabel->setToolTip(binText);
+    }
+
+    if (external) {
+        toolchainExternalLabel->setText(
+            tr("Обнаружен внешний тулчейн. Управление установкой и удалением "
+               "относится только к кэшу lbmbc; внешние тулчейны "
+               "(LB_TOOLCHAIN_DIR, ~/.espressif, PATH) не изменяются."));
+        toolchainExternalLabel->setVisible(true);
+    } else {
+        toolchainExternalLabel->clear();
+        toolchainExternalLabel->setVisible(false);
+    }
+
+    btnToolchainInstall->setEnabled(!busy && !programBusy && !installed);
+    btnToolchainInstallFromArchive->setEnabled(!busy && !programBusy);
+    btnToolchainVerify->setEnabled(!busy && installed);
+    btnToolchainRemove->setEnabled(!busy && !programBusy && (installed || cacheExists));
 }
 
 QWidget *SettingsDialog::createLogSettings()

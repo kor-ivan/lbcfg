@@ -63,6 +63,7 @@ FirmwareWidget::~FirmwareWidget()
 void FirmwareWidget::showStatus()
 {
     // progressBar->setValue(0);
+    stopButton->setVisible(true);
     stopButton->setEnabled(true);
     show();
 }
@@ -75,9 +76,45 @@ void FirmwareWidget::setProgress(int value)
     progressBar->setValue(value);
 }
 
+void FirmwareWidget::setFormat(const QString &format)
+{
+    progressBar->setFormat(format);
+}
+
+void FirmwareWidget::setIndeterminate(bool indeterminate)
+{
+    if (indeterminate) {
+        progressBar->setRange(0, 0);
+    } else {
+        progressBar->setRange(0, 100);
+        if (progressBar->value() < 0)
+            progressBar->setValue(0);
+    }
+}
+
+void FirmwareWidget::setStopVisible(bool visible)
+{
+    stopButton->setVisible(visible);
+}
+
+void FirmwareWidget::setStopEnabled(bool enabled)
+{
+    stopButton->setEnabled(enabled);
+}
+
+void FirmwareWidget::setStageToolTip(const QString &text)
+{
+    setToolTip(text);
+    progressBar->setToolTip(text);
+}
+
 void FirmwareWidget::resetAndHide()
 {
+    setIndeterminate(false);
+    progressBar->setFormat(tr("Прошивка: %p%"));
     progressBar->setValue(0);
+    setStageToolTip(QString());
+    stopButton->setVisible(true);
     stopButton->setEnabled(false);
     hide();
 }

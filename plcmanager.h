@@ -7,6 +7,7 @@
 #include "discover.h"
 #include "lbclient.h"
 #include "lbupload.h"
+#include "lbtoolchain.h"
 
 class WatchSession;
 
@@ -59,6 +60,14 @@ public:
         UploadAll
     };
     Q_ENUM(ProgramOperation)
+
+    enum class ToolchainOperation {
+        None,
+        Verify,
+        Install,
+        Remove
+    };
+    Q_ENUM(ToolchainOperation)
     static plcManager* instanse()
     {
         static plcManager inst;
@@ -90,6 +99,19 @@ public:
     bool startUploadAll(const plc::CommandContext &ctx, const lbupload::request &req);
     bool isProgramOperationRunning() const;
     ProgramOperation currentProgramOperation() const;
+
+    bool verifyToolchain();
+    bool installToolchain(const lbtoolchain::request &req = lbtoolchain::request{});
+    bool removeToolchain();
+    bool cancelToolchain();
+    bool isToolchainOperationRunning() const;
+    bool isToolchainCancellable() const;
+    ToolchainOperation currentToolchainOperation() const;
+    lbtoolchain::Stage toolchainStage() const;
+    qint64 toolchainProgressReceived() const;
+    qint64 toolchainProgressTotal() const;
+    lbtoolchain::status toolchainStatus() const;
+    QString toolchainLastError() const;
 
     template <typename F>
     void lbc_executeCommand(const plc::CommandContext &ctx,
@@ -163,6 +185,13 @@ signals:
     void programOutputLine(const QString &line);
     void programOperationFinished(plcManager::ProgramOperation operation, int code);
 
+    void toolchainOperationStarted(plcManager::ToolchainOperation operation);
+    void toolchainStageChanged(lbtoolchain::Stage stage);
+    void toolchainProgressChanged(qint64 received, qint64 total);
+    void toolchainStatusChanged();
+    void toolchainOperationFinished(plcManager::ToolchainOperation operation,
+                                    bool ok, bool cancelled, const QString &error);
+
     void connectionModeChanged(plcManager::ConnectionMode mode);
     // void rtuProfilesUpdated(const RtuProfileList &profiles);
     // void serialPortsUpdated(const SerialPortList &ports);
@@ -187,6 +216,18 @@ private:
                                const lbupload::request &req);
     static ProgramOperation programOperationFromMode(lbupload::Mode mode);
     static QString programOperationTitle(ProgramOperation operation);
+
+    QPointer<lbtoolchain> m_toolchain;
+    ToolchainOperation m_toolchainOperation = ToolchainOperation::None;
+    lbtoolchain::Stage m_toolchainStage = lbtoolchain::Stage::Idle;
+    qint64 m_toolchainReceived = 0;
+    qint64 m_toolchainTotal = 0;
+    bool m_toolchainCancelRequested = false;
+    lbtoolchain::status m_toolchainStatus;
+    QString m_toolchainLastError;
+    lbtoolchain *ensureToolchain();
+    void finishToolchainOperation(ToolchainOperation operation, bool ok,
+                                  bool cancelled, const QString &error);
     QPointer<LBclient> activeOtaClient;
     QPointer<lbprocess> prcActiveOtaClient;
     QPointer<LBclient> activeLogClient;

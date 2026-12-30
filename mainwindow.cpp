@@ -300,6 +300,10 @@ MainWindow::MainWindow(QWidget *parent)
             (const plc::CommandContext &ctx, const QString &message){
                 logApp()<<QString(tr("Firmware started for: %1; name = %2")).arg(ctx.ipv6str(),ctx.name);
                 this->statusBar()->showMessage(message);
+                p->fwWidget->setFormat(tr("Прошивка: %p%"));
+                p->fwWidget->setIndeterminate(false);
+                p->fwWidget->setStageToolTip(message);
+                p->fwWidget->setProgress(0);
                 p->fwWidget->showStatus();
             });
     connect(p->lbplc, &plcManager::firmwareProgressChanged,
@@ -307,6 +311,97 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(p->lbplc, &plcManager::firmwareFinished,
             p->fwWidget, &FirmwareWidget::resetAndHide);
+
+    connect(p->lbplc, &plcManager::toolchainOperationStarted, this,
+            [this](plcManager::ToolchainOperation operation) {
+                p->fwWidget->showStatus();
+                p->fwWidget->setStopVisible(operation == plcManager::ToolchainOperation::Install);
+                p->fwWidget->setIndeterminate(true);
+                switch (operation) {
+                case plcManager::ToolchainOperation::Install:
+                    p->fwWidget->setFormat(tr("Подготовка…"));
+                    p->fwWidget->setStageToolTip(tr("Установка тулчейна: подготовка…"));
+                    break;
+                case plcManager::ToolchainOperation::Verify:
+                    p->fwWidget->setFormat(tr("Проверка…"));
+                    p->fwWidget->setStageToolTip(tr("Проверка тулчейна…"));
+                    break;
+                case plcManager::ToolchainOperation::Remove:
+                    p->fwWidget->setFormat(tr("Удаление…"));
+                    p->fwWidget->setStageToolTip(tr("Удаление тулчейна…"));
+                    break;
+                case plcManager::ToolchainOperation::None:
+                    break;
+                }
+            });
+
+    connect(p->lbplc, &plcManager::toolchainStageChanged, this,
+            [this](lbtoolchain::Stage stage) {
+                switch (stage) {
+                case lbtoolchain::Stage::Checking:
+                    p->fwWidget->setIndeterminate(true);
+                    p->fwWidget->setFormat(tr("Подготовка…"));
+                    p->fwWidget->setStageToolTip(tr("Установка тулчейна: подготовка…"));
+                    break;
+                case lbtoolchain::Stage::Downloading:
+                    p->fwWidget->setIndeterminate(false);
+                    p->fwWidget->setFormat(tr("Загрузка: %p%"));
+                    p->fwWidget->setStageToolTip(tr("Загрузка архива тулчейна: 0%"));
+                    p->fwWidget->setProgress(0);
+                    break;
+                case lbtoolchain::Stage::Hashing:
+                    p->fwWidget->setIndeterminate(false);
+                    p->fwWidget->setFormat(tr("Проверка архива: %p%"));
+                    p->fwWidget->setStageToolTip(tr("Проверка SHA-256 архива: 0%"));
+                    p->fwWidget->setProgress(0);
+                    break;
+                case lbtoolchain::Stage::Unpacking:
+                    p->fwWidget->setIndeterminate(true);
+                    p->fwWidget->setFormat(tr("Распаковка…"));
+                    p->fwWidget->setStageToolTip(tr("Распаковка архива тулчейна…"));
+                    break;
+                case lbtoolchain::Stage::Validating:
+                    p->fwWidget->setIndeterminate(true);
+                    p->fwWidget->setFormat(tr("Проверка…"));
+                    p->fwWidget->setStageToolTip(tr("Проверка тулчейна…"));
+                    break;
+                case lbtoolchain::Stage::Committing:
+                    p->fwWidget->setIndeterminate(true);
+                    p->fwWidget->setFormat(tr("Завершение…"));
+                    p->fwWidget->setStageToolTip(tr("Установка тулчейна: завершение…"));
+                    break;
+                case lbtoolchain::Stage::Idle:
+                case lbtoolchain::Stage::Done:
+                case lbtoolchain::Stage::Failed:
+                case lbtoolchain::Stage::Cancelled:
+                    break;
+                }
+            });
+
+    connect(p->lbplc, &plcManager::toolchainProgressChanged, this,
+            [this](qint64 received, qint64 total) {
+                const lbtoolchain::Stage stage = p->lbplc->toolchainStage();
+                if (stage != lbtoolchain::Stage::Downloading
+                    && stage != lbtoolchain::Stage::Hashing)
+                    return;
+                const int percent = total > 0
+                    ? static_cast<int>((received * 100) / total)
+                    : 0;
+                const int clamped = qBound(0, percent, 100);
+                if (stage == lbtoolchain::Stage::Downloading) {
+                    p->fwWidget->setStageToolTip(
+                        tr("Загрузка архива тулчейна: %1%").arg(clamped));
+                } else {
+                    p->fwWidget->setStageToolTip(
+                        tr("Проверка SHA-256 архива: %1%").arg(clamped));
+                }
+                p->fwWidget->setProgress(clamped);
+            });
+
+    connect(p->lbplc, &plcManager::toolchainOperationFinished, this,
+            [this](plcManager::ToolchainOperation, bool, bool, const QString &) {
+                p->fwWidget->resetAndHide();
+            });
 
     connect(p->lbplc, &plcManager::errorOccurred, this, [this](const QString &msg){
         this->statusBar()->showMessage(msg);
@@ -322,6 +417,11 @@ MainWindow::MainWindow(QWidget *parent)
     });
 
     connect(p->fwWidget, &FirmwareWidget::stopButtonPressed, this, [this](){
+        if (p->lbplc->isToolchainCancellable()) {
+            debugApp() << "Cancel toolchain install button pressed";
+            p->lbplc->cancelToolchain();
+            return;
+        }
         debugApp() << "Stop firmware button pressed";
         p->lbplc->stopFirmware();
     });

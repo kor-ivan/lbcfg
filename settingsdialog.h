@@ -11,6 +11,7 @@ class QStackedWidget;
 class MainWindow;
 class QCheckBox;
 class QSpinBox;
+class QPushButton;
 
 class SettingsDialog  : public QDialog
 {
@@ -59,15 +60,25 @@ private:
     QSpinBox *maxFirmwareRetriesSpin = nullptr;
     QSpinBox *maxConfigReadRetriesSpin = nullptr;
 
+    QLabel *toolchainStatusLabel = nullptr;
+    QLabel *toolchainBinLabel = nullptr;
+    QLabel *toolchainExternalLabel = nullptr;
+    QPushButton *btnToolchainInstall = nullptr;
+    QPushButton *btnToolchainInstallFromArchive = nullptr;
+    QPushButton *btnToolchainVerify = nullptr;
+    QPushButton *btnToolchainRemove = nullptr;
+
     QWidget* createFirmwareSettings();
     QWidget* createYAMLSettings();
     QWidget* createProgramSettings();
     QWidget* createLogSettings();
     QWidget* createLanguageSettings();
     QWidget* createRtuSettings();
+    QWidget* createToolchainSettings();
 
     void updateRepoStatusLabel(QLabel *label);
     void updateRtuStatusLabel(QLabel *label);
+    void updateToolchainUi();
 
     struct ColorItem {
         QString name;

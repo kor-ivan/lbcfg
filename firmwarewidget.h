@@ -15,6 +15,11 @@ public:
     void showStatus();
     void setProgress(int value);
     void resetAndHide();
+    void setFormat(const QString &format);
+    void setIndeterminate(bool indeterminate);
+    void setStopVisible(bool visible);
+    void setStopEnabled(bool enabled);
+    void setStageToolTip(const QString &text);
 
 signals:
     void stopButtonPressed();

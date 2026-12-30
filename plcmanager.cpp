@@ -346,11 +346,228 @@ plcManager::ProgramOperation plcManager::currentProgramOperation() const
     return m_programOperation;
 }
 
+lbtoolchain *plcManager::ensureToolchain()
+{
+    if (m_toolchain)
+        return m_toolchain;
+
+    m_toolchain = new lbtoolchain(this);
+
+    connect(m_toolchain, &lbtoolchain::stageChanged, this,
+            [this](lbtoolchain::Stage stage) {
+                m_toolchainStage = stage;
+                emit toolchainStageChanged(stage);
+            });
+    connect(m_toolchain, &lbtoolchain::progress, this,
+            [this](qint64 received, qint64 total) {
+                m_toolchainReceived = received;
+                m_toolchainTotal = total;
+                emit toolchainProgressChanged(received, total);
+            });
+    connect(m_toolchain, &lbtoolchain::isInstallFinished, this,
+            [this](bool ok, const QString &error) {
+                if (m_toolchainOperation != ToolchainOperation::Install)
+                    return;
+                const bool cancelled = m_toolchainCancelRequested;
+                m_toolchainLastError = (ok || cancelled) ? QString() : error;
+                m_toolchainStatus = lbtoolchain::status{};
+                if (ok) {
+                    m_toolchainStatus.installed = lbtoolchain::isInstalled();
+                    m_toolchainStatus.version = lbtoolchain::version();
+                    m_toolchainStatus.binDir = lbtoolchain::binDir();
+                }
+                finishToolchainOperation(ToolchainOperation::Install, ok, cancelled, error);
+            });
+    connect(m_toolchain, &lbtoolchain::isVerifyFinished, this,
+            [this](const lbtoolchain::status &st) {
+                if (m_toolchainOperation != ToolchainOperation::Verify)
+                    return;
+                const bool cancelled = m_toolchainCancelRequested;
+                m_toolchainStatus = st;
+                const bool ok = st.installed && !cancelled;
+                m_toolchainLastError = ok ? QString() : st.error;
+                finishToolchainOperation(ToolchainOperation::Verify,
+                                         ok, cancelled, st.error);
+            });
+    connect(m_toolchain, &lbtoolchain::isRemoveFinished, this,
+            [this](bool ok, const QString &path, const QString &error) {
+                if (m_toolchainOperation != ToolchainOperation::Remove)
+                    return;
+                m_toolchainStatus = lbtoolchain::status{};
+                m_toolchainLastError = ok ? QString() : error;
+                Q_UNUSED(path);
+                finishToolchainOperation(ToolchainOperation::Remove, ok, false, error);
+            });
+
+    return m_toolchain;
+}
+
+void plcManager::finishToolchainOperation(ToolchainOperation operation, bool ok,
+                                          bool cancelled, const QString &error)
+{
+    m_toolchainOperation = ToolchainOperation::None;
+    m_toolchainCancelRequested = false;
+    m_toolchainReceived = 0;
+    m_toolchainTotal = 0;
+
+    if (operation == ToolchainOperation::Verify) {
+        emit toolchainStatusChanged();
+        emit toolchainOperationFinished(operation, ok, cancelled, error);
+        return;
+    }
+
+    const bool install = operation == ToolchainOperation::Install;
+    const QString title = install ? tr("Установка тулчейна") : tr("Удаление тулчейна");
+
+    if (cancelled) {
+        logApp() << tr("%1 отменена").arg(title);
+        emit toolchainStatusChanged();
+        emit toolchainOperationFinished(operation, false, true, error);
+        emit eventOccurred(tr("%1 отменена").arg(title));
+        return;
+    }
+
+    if (ok) {
+        logApp() << tr("%1 завершена").arg(title);
+        emit toolchainStatusChanged();
+        emit toolchainOperationFinished(operation, true, false, QString());
+        emit eventOccurred(tr("%1 завершена").arg(title));
+        return;
+    }
+
+    logApp() << tr("%1: ошибка: %2").arg(title, error);
+    emit toolchainStatusChanged();
+    emit toolchainOperationFinished(operation, false, false, error);
+    emit errorOccurred(tr("%1: %2").arg(title, error));
+}
+
+bool plcManager::verifyToolchain()
+{
+    if (m_toolchainOperation != ToolchainOperation::None) {
+        emit eventOccurred(tr("Операция с тулчейном уже выполняется"));
+        return false;
+    }
+
+    lbtoolchain *tc = ensureToolchain();
+    m_toolchainOperation = ToolchainOperation::Verify;
+    m_toolchainStage = lbtoolchain::Stage::Checking;
+    m_toolchainCancelRequested = false;
+    m_toolchainLastError.clear();
+    emit toolchainOperationStarted(m_toolchainOperation);
+    tc->verify();
+    return true;
+}
+
+bool plcManager::installToolchain(const lbtoolchain::request &req)
+{
+    if (m_toolchainOperation != ToolchainOperation::None) {
+        emit eventOccurred(tr("Операция с тулчейном уже выполняется"));
+        return false;
+    }
+    if (isProgramOperationRunning()) {
+        emit eventOccurred(tr("Нельзя установить тулчейн во время сборки или загрузки"));
+        return false;
+    }
+
+    lbtoolchain *tc = ensureToolchain();
+    m_toolchainOperation = ToolchainOperation::Install;
+    m_toolchainStage = lbtoolchain::Stage::Checking;
+    m_toolchainCancelRequested = false;
+    m_toolchainReceived = 0;
+    m_toolchainTotal = 0;
+    m_toolchainLastError.clear();
+    logApp() << tr("Запуск установки тулчейна");
+    emit toolchainOperationStarted(m_toolchainOperation);
+    tc->install(req);
+    return true;
+}
+
+bool plcManager::removeToolchain()
+{
+    if (m_toolchainOperation != ToolchainOperation::None) {
+        emit eventOccurred(tr("Операция с тулчейном уже выполняется"));
+        return false;
+    }
+    if (isProgramOperationRunning()) {
+        emit eventOccurred(tr("Нельзя удалить тулчейн во время сборки или загрузки"));
+        return false;
+    }
+
+    lbtoolchain *tc = ensureToolchain();
+    m_toolchainOperation = ToolchainOperation::Remove;
+    m_toolchainStage = lbtoolchain::Stage::Idle;
+    m_toolchainCancelRequested = false;
+    m_toolchainReceived = 0;
+    m_toolchainTotal = 0;
+    m_toolchainLastError.clear();
+    logApp() << tr("Запуск удаления тулчейна");
+    emit toolchainOperationStarted(m_toolchainOperation);
+    tc->remove();
+    return true;
+}
+
+bool plcManager::cancelToolchain()
+{
+    if (m_toolchainOperation != ToolchainOperation::Install || !m_toolchain)
+        return false;
+    m_toolchainCancelRequested = true;
+    logApp() << tr("Отмена установки тулчейна");
+    m_toolchain->cancel();
+    return true;
+}
+
+bool plcManager::isToolchainOperationRunning() const
+{
+    return m_toolchainOperation != ToolchainOperation::None;
+}
+
+bool plcManager::isToolchainCancellable() const
+{
+    return m_toolchainOperation == ToolchainOperation::Install;
+}
+
+plcManager::ToolchainOperation plcManager::currentToolchainOperation() const
+{
+    return m_toolchainOperation;
+}
+
+lbtoolchain::Stage plcManager::toolchainStage() const
+{
+    return m_toolchainStage;
+}
+
+qint64 plcManager::toolchainProgressReceived() const
+{
+    return m_toolchainReceived;
+}
+
+qint64 plcManager::toolchainProgressTotal() const
+{
+    return m_toolchainTotal;
+}
+
+lbtoolchain::status plcManager::toolchainStatus() const
+{
+    return m_toolchainStatus;
+}
+
+QString plcManager::toolchainLastError() const
+{
+    return m_toolchainLastError;
+}
+
 bool plcManager::startProgramOperation(lbupload::Mode mode, const plc::CommandContext *ctx,
                                        const lbupload::request &req)
 {
     if (activeProgramOperation) {
         emit eventOccurred(tr("Операция сборки/загрузки уже выполняется"));
+        return false;
+    }
+    if (m_toolchainOperation == ToolchainOperation::Install
+        || m_toolchainOperation == ToolchainOperation::Remove) {
+        const QString message = tr("Дождитесь завершения операции с тулчейном");
+        logApp() << message;
+        emit eventOccurred(message);
         return false;
     }
 
