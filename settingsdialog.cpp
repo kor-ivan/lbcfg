@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QCheckBox>
 #include <QGroupBox>
+#include <QTabWidget>
 #include <QSpinBox>
 #include <QMessageBox>
 #include "appsettings.h"
@@ -18,6 +19,7 @@
 #include "logdockwidget.h"
 #include "rtusettingsdialog.h"
 #include "discoverdockwidget.h"
+#include "progtextview.h"
 
 
 SettingsDialog::SettingsDialog(QWidget *parent)
@@ -97,6 +99,57 @@ void SettingsDialog::saveSettings()
     if (colorCommentsCombo) {
         updateSettings(colorCommentsCombo, colorCommentsCombo->currentData().toInt(),
                        AppSettings::getColorComments(), AppSettings::setColorComments);
+    }
+    if (colorCKeywordCombo) {
+        updateSettings(colorCKeywordCombo, colorCKeywordCombo->currentData().toInt(),
+                       AppSettings::getColorCKeyword(), AppSettings::setColorCKeyword);
+    }
+    if (colorCTypeCombo) {
+        updateSettings(colorCTypeCombo, colorCTypeCombo->currentData().toInt(),
+                       AppSettings::getColorCType(), AppSettings::setColorCType);
+    }
+    if (colorCNumberCombo) {
+        updateSettings(colorCNumberCombo, colorCNumberCombo->currentData().toInt(),
+                       AppSettings::getColorCNumber(), AppSettings::setColorCNumber);
+    }
+    if (colorCStringCombo) {
+        updateSettings(colorCStringCombo, colorCStringCombo->currentData().toInt(),
+                       AppSettings::getColorCString(), AppSettings::setColorCString);
+    }
+    if (colorCCommentCombo) {
+        updateSettings(colorCCommentCombo, colorCCommentCombo->currentData().toInt(),
+                       AppSettings::getColorCComment(), AppSettings::setColorCComment);
+    }
+    if (colorCPreprocessorCombo) {
+        updateSettings(colorCPreprocessorCombo, colorCPreprocessorCombo->currentData().toInt(),
+                       AppSettings::getColorCPreprocessor(), AppSettings::setColorCPreprocessor);
+    }
+    if (colorStKeywordCombo) {
+        updateSettings(colorStKeywordCombo, colorStKeywordCombo->currentData().toInt(),
+                       AppSettings::getColorStKeyword(), AppSettings::setColorStKeyword);
+    }
+    if (colorStTypeCombo) {
+        updateSettings(colorStTypeCombo, colorStTypeCombo->currentData().toInt(),
+                       AppSettings::getColorStType(), AppSettings::setColorStType);
+    }
+    if (colorStNumberCombo) {
+        updateSettings(colorStNumberCombo, colorStNumberCombo->currentData().toInt(),
+                       AppSettings::getColorStNumber(), AppSettings::setColorStNumber);
+    }
+    if (colorStStringCombo) {
+        updateSettings(colorStStringCombo, colorStStringCombo->currentData().toInt(),
+                       AppSettings::getColorStString(), AppSettings::setColorStString);
+    }
+    if (colorStCommentCombo) {
+        updateSettings(colorStCommentCombo, colorStCommentCombo->currentData().toInt(),
+                       AppSettings::getColorStComment(), AppSettings::setColorStComment);
+    }
+    if (p_mainWindow) {
+        const QList<ProgTextView*> progDocks = p_mainWindow->getProgDocks();
+        for (ProgTextView *dock : progDocks) {
+            if (dock)
+                dock->reloadHighlighterColors();
+        }
     }
     if (appLogLevelCombo) {
         updateSettings(appLogLevelCombo,
@@ -196,6 +249,8 @@ void SettingsDialog::setupUi()
     sidebarMenu->addItem(new QListWidgetItem(
         style()->standardIcon(QStyle::SP_FileIcon), tr("YAML")));
     sidebarMenu->addItem(new QListWidgetItem(
+        style()->standardIcon(QStyle::SP_FileDialogDetailedView), tr("Программы")));
+    sidebarMenu->addItem(new QListWidgetItem(
         style()->standardIcon(QStyle::SP_FileDialogContentsView), tr("Логи")));
     sidebarMenu->addItem(new QListWidgetItem(
         style()->standardIcon(QStyle::SP_MessageBoxInformation), tr("Язык")));
@@ -208,6 +263,7 @@ void SettingsDialog::setupUi()
 
     pagesContainer->addWidget(createFirmwareSettings());
     pagesContainer->addWidget(createYAMLSettings());
+    pagesContainer->addWidget(createProgramSettings());
     pagesContainer->addWidget(createLogSettings());
     pagesContainer->addWidget(createLanguageSettings());
     pagesContainer->addWidget(createRtuSettings());
@@ -439,6 +495,93 @@ QWidget *SettingsDialog::createYAMLSettings()
     layout->addLayout(formLayout);
     layout->addWidget(colorGroupBox);
 
+    layout->addStretch();
+    return page;
+}
+
+QWidget *SettingsDialog::createProgramSettings()
+{
+    auto *page = new QWidget(this);
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(new QLabel(tr("<h3>Цвета подсветки синтаксиса</h3>"), page));
+
+    QList<ColorItem> colors = {
+        { tr("Черный"), Qt::black },
+        { tr("Белый"), Qt::white },
+        { tr("Темно-серый"), Qt::darkGray },
+        { tr("Серый"), Qt::gray },
+        { tr("Светло-серый"), Qt::lightGray },
+        { tr("Красный"), Qt::red },
+        { tr("Темно-красный"), Qt::darkRed },
+        { tr("Зеленый"), Qt::green },
+        { tr("Темно-зеленый"), Qt::darkGreen },
+        { tr("Синий"), Qt::blue },
+        { tr("Темно-синий"), Qt::darkBlue },
+        { tr("Голубой/Бирюзовый"), Qt::cyan },
+        { tr("Темно-бирюзовый"), Qt::darkCyan },
+        { tr("Пурпурный"), Qt::magenta },
+        { tr("Темно-пурпурный"), Qt::darkMagenta },
+        { tr("Желтый"), Qt::yellow },
+        { tr("Темно-желтый (Горчичный)"), Qt::darkYellow }
+    };
+
+    auto *tabWidget = new QTabWidget(page);
+
+    auto *cTab = new QWidget(tabWidget);
+    auto *cFormLayout = new QFormLayout(cTab);
+    cFormLayout->setContentsMargins(10, 10, 10, 10);
+    cFormLayout->setSpacing(8);
+    cFormLayout->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
+
+    auto *stTab = new QWidget(tabWidget);
+    auto *stFormLayout = new QFormLayout(stTab);
+    stFormLayout->setContentsMargins(10, 10, 10, 10);
+    stFormLayout->setSpacing(8);
+    stFormLayout->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
+
+    auto createColorRow = [this, page, &colors](QFormLayout *formLayout, const QString &label,
+                                                QComboBox **combo, int (*getter)(), void (*clearer)()) {
+        *combo = new QComboBox(page);
+        (*combo)->setMinimumWidth(150);
+        populateColorComboBox(*combo, getter(), colors);
+        QPushButton *resetBtn = nullptr;
+        formLayout->addRow(label, createSettingsLine(*combo, &resetBtn));
+        connect(resetBtn, &QPushButton::clicked, this, [combo, getter, clearer]() {
+            clearer();
+            const int idx = (*combo)->findData(getter());
+            if (idx != -1)
+                (*combo)->setCurrentIndex(idx);
+        });
+    };
+
+    createColorRow(cFormLayout, tr("Ключевые слова:"), &colorCKeywordCombo,
+                   AppSettings::getColorCKeyword, AppSettings::clearColorCKeyword);
+    createColorRow(cFormLayout, tr("Типы:"), &colorCTypeCombo,
+                   AppSettings::getColorCType, AppSettings::clearColorCType);
+    createColorRow(cFormLayout, tr("Числа:"), &colorCNumberCombo,
+                   AppSettings::getColorCNumber, AppSettings::clearColorCNumber);
+    createColorRow(cFormLayout, tr("Строки:"), &colorCStringCombo,
+                   AppSettings::getColorCString, AppSettings::clearColorCString);
+    createColorRow(cFormLayout, tr("Комментарии:"), &colorCCommentCombo,
+                   AppSettings::getColorCComment, AppSettings::clearColorCComment);
+    createColorRow(cFormLayout, tr("Препроцессор:"), &colorCPreprocessorCombo,
+                   AppSettings::getColorCPreprocessor, AppSettings::clearColorCPreprocessor);
+
+    createColorRow(stFormLayout, tr("Ключевые слова:"), &colorStKeywordCombo,
+                   AppSettings::getColorStKeyword, AppSettings::clearColorStKeyword);
+    createColorRow(stFormLayout, tr("Типы:"), &colorStTypeCombo,
+                   AppSettings::getColorStType, AppSettings::clearColorStType);
+    createColorRow(stFormLayout, tr("Числа:"), &colorStNumberCombo,
+                   AppSettings::getColorStNumber, AppSettings::clearColorStNumber);
+    createColorRow(stFormLayout, tr("Строки:"), &colorStStringCombo,
+                   AppSettings::getColorStString, AppSettings::clearColorStString);
+    createColorRow(stFormLayout, tr("Комментарии:"), &colorStCommentCombo,
+                   AppSettings::getColorStComment, AppSettings::clearColorStComment);
+
+    tabWidget->addTab(cTab, tr("C"));
+    tabWidget->addTab(stTab, tr("ST"));
+    layout->addWidget(tabWidget);
     layout->addStretch();
     return page;
 }

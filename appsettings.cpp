@@ -265,6 +265,184 @@ void AppSettings::clearColorComments()
     clear(colorComments);
 }
 
+// --- PROG Color C ---
+int AppSettings::getColorCKeyword()
+{
+    // По умолчанию: Qt::darkBlue (12)
+    return get<int>(colorCKeyword, static_cast<int>(Qt::darkBlue), isValidQtColor);
+}
+
+void AppSettings::setColorCKeyword(const int color)
+{
+    set(colorCKeyword, color, isValidQtColor);
+}
+
+void AppSettings::clearColorCKeyword()
+{
+    clear(colorCKeyword);
+}
+
+int AppSettings::getColorCType()
+{
+    // По умолчанию: Qt::darkCyan (15)
+    return get<int>(colorCType, static_cast<int>(Qt::darkCyan), isValidQtColor);
+}
+
+void AppSettings::setColorCType(const int color)
+{
+    set(colorCType, color, isValidQtColor);
+}
+
+void AppSettings::clearColorCType()
+{
+    clear(colorCType);
+}
+
+int AppSettings::getColorCNumber()
+{
+    // По умолчанию: Qt::magenta (11)
+    return get<int>(colorCNumber, static_cast<int>(Qt::magenta), isValidQtColor);
+}
+
+void AppSettings::setColorCNumber(const int color)
+{
+    set(colorCNumber, color, isValidQtColor);
+}
+
+void AppSettings::clearColorCNumber()
+{
+    clear(colorCNumber);
+}
+
+int AppSettings::getColorCString()
+{
+    // По умолчанию: Qt::darkGreen (14)
+    return get<int>(colorCString, static_cast<int>(Qt::darkGreen), isValidQtColor);
+}
+
+void AppSettings::setColorCString(const int color)
+{
+    set(colorCString, color, isValidQtColor);
+}
+
+void AppSettings::clearColorCString()
+{
+    clear(colorCString);
+}
+
+int AppSettings::getColorCComment()
+{
+    // По умолчанию: Qt::gray (5)
+    return get<int>(colorCComment, static_cast<int>(Qt::gray), isValidQtColor);
+}
+
+void AppSettings::setColorCComment(const int color)
+{
+    set(colorCComment, color, isValidQtColor);
+}
+
+void AppSettings::clearColorCComment()
+{
+    clear(colorCComment);
+}
+
+int AppSettings::getColorCPreprocessor()
+{
+    // По умолчанию: Qt::darkRed (13)
+    return get<int>(colorCPreprocessor, static_cast<int>(Qt::darkRed), isValidQtColor);
+}
+
+void AppSettings::setColorCPreprocessor(const int color)
+{
+    set(colorCPreprocessor, color, isValidQtColor);
+}
+
+void AppSettings::clearColorCPreprocessor()
+{
+    clear(colorCPreprocessor);
+}
+
+// --- PROG Color ST ---
+int AppSettings::getColorStKeyword()
+{
+    // По умолчанию: Qt::darkBlue (12)
+    return get<int>(colorStKeyword, static_cast<int>(Qt::darkBlue), isValidQtColor);
+}
+
+void AppSettings::setColorStKeyword(const int color)
+{
+    set(colorStKeyword, color, isValidQtColor);
+}
+
+void AppSettings::clearColorStKeyword()
+{
+    clear(colorStKeyword);
+}
+
+int AppSettings::getColorStType()
+{
+    // По умолчанию: Qt::darkCyan (15)
+    return get<int>(colorStType, static_cast<int>(Qt::darkCyan), isValidQtColor);
+}
+
+void AppSettings::setColorStType(const int color)
+{
+    set(colorStType, color, isValidQtColor);
+}
+
+void AppSettings::clearColorStType()
+{
+    clear(colorStType);
+}
+
+int AppSettings::getColorStNumber()
+{
+    // По умолчанию: Qt::magenta (11)
+    return get<int>(colorStNumber, static_cast<int>(Qt::magenta), isValidQtColor);
+}
+
+void AppSettings::setColorStNumber(const int color)
+{
+    set(colorStNumber, color, isValidQtColor);
+}
+
+void AppSettings::clearColorStNumber()
+{
+    clear(colorStNumber);
+}
+
+int AppSettings::getColorStString()
+{
+    // По умолчанию: Qt::darkGreen (14)
+    return get<int>(colorStString, static_cast<int>(Qt::darkGreen), isValidQtColor);
+}
+
+void AppSettings::setColorStString(const int color)
+{
+    set(colorStString, color, isValidQtColor);
+}
+
+void AppSettings::clearColorStString()
+{
+    clear(colorStString);
+}
+
+int AppSettings::getColorStComment()
+{
+    // По умолчанию: Qt::darkGray (3)
+    return get<int>(colorStComment, static_cast<int>(Qt::darkGray), isValidQtColor);
+}
+
+void AppSettings::setColorStComment(const int color)
+{
+    set(colorStComment, color, isValidQtColor);
+}
+
+void AppSettings::clearColorStComment()
+{
+    clear(colorStComment);
+}
+
 // Валидатор для проверки корректности индекса Level (от Critical=0 до Debug=4)
 bool isValidLogLevel(int val) {
     return val >= 0 && val <= 4;

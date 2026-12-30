@@ -28,6 +28,18 @@ public:
     static int getColorLists();
     static int getColorStrings();
     static int getColorComments();
+
+    static int getColorCKeyword();
+    static int getColorCType();
+    static int getColorCNumber();
+    static int getColorCString();
+    static int getColorCComment();
+    static int getColorCPreprocessor();
+    static int getColorStKeyword();
+    static int getColorStType();
+    static int getColorStNumber();
+    static int getColorStString();
+    static int getColorStComment();
     static bool getAutoIndentYaml();
     static int getAppMinLogLevel();
     static int getPlcMinLogLevel();
@@ -89,6 +101,50 @@ private:
     static inline const QLatin1StringView colorComments{"YAML_Color/comments"};
     static void setColorComments(const int color);
     static void clearColorComments();
+
+    static inline const QLatin1StringView colorCKeyword{"PROG_Color/cKeyword"};
+    static void setColorCKeyword(const int color);
+    static void clearColorCKeyword();
+
+    static inline const QLatin1StringView colorCType{"PROG_Color/cType"};
+    static void setColorCType(const int color);
+    static void clearColorCType();
+
+    static inline const QLatin1StringView colorCNumber{"PROG_Color/cNumber"};
+    static void setColorCNumber(const int color);
+    static void clearColorCNumber();
+
+    static inline const QLatin1StringView colorCString{"PROG_Color/cString"};
+    static void setColorCString(const int color);
+    static void clearColorCString();
+
+    static inline const QLatin1StringView colorCComment{"PROG_Color/cComment"};
+    static void setColorCComment(const int color);
+    static void clearColorCComment();
+
+    static inline const QLatin1StringView colorCPreprocessor{"PROG_Color/cPreprocessor"};
+    static void setColorCPreprocessor(const int color);
+    static void clearColorCPreprocessor();
+
+    static inline const QLatin1StringView colorStKeyword{"PROG_Color/stKeyword"};
+    static void setColorStKeyword(const int color);
+    static void clearColorStKeyword();
+
+    static inline const QLatin1StringView colorStType{"PROG_Color/stType"};
+    static void setColorStType(const int color);
+    static void clearColorStType();
+
+    static inline const QLatin1StringView colorStNumber{"PROG_Color/stNumber"};
+    static void setColorStNumber(const int color);
+    static void clearColorStNumber();
+
+    static inline const QLatin1StringView colorStString{"PROG_Color/stString"};
+    static void setColorStString(const int color);
+    static void clearColorStString();
+
+    static inline const QLatin1StringView colorStComment{"PROG_Color/stComment"};
+    static void setColorStComment(const int color);
+    static void clearColorStComment();
 
     static inline const QLatin1StringView appMinLogLevelKey{"Logging/appMinLevel"};
     static void setAppMinLogLevel(const int level);

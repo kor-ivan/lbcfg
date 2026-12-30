@@ -40,6 +40,17 @@ private:
     QComboBox *colorListsCombo = nullptr;
     QComboBox *colorStringsCombo = nullptr;
     QComboBox *colorCommentsCombo = nullptr;
+    QComboBox *colorCKeywordCombo = nullptr;
+    QComboBox *colorCTypeCombo = nullptr;
+    QComboBox *colorCNumberCombo = nullptr;
+    QComboBox *colorCStringCombo = nullptr;
+    QComboBox *colorCCommentCombo = nullptr;
+    QComboBox *colorCPreprocessorCombo = nullptr;
+    QComboBox *colorStKeywordCombo = nullptr;
+    QComboBox *colorStTypeCombo = nullptr;
+    QComboBox *colorStNumberCombo = nullptr;
+    QComboBox *colorStStringCombo = nullptr;
+    QComboBox *colorStCommentCombo = nullptr;
     QCheckBox *autoIndentCheck = nullptr;
     QComboBox *appLogLevelCombo = nullptr;
     QComboBox *plcLogLevelCombo = nullptr;
@@ -50,6 +61,7 @@ private:
 
     QWidget* createFirmwareSettings();
     QWidget* createYAMLSettings();
+    QWidget* createProgramSettings();
     QWidget* createLogSettings();
     QWidget* createLanguageSettings();
     QWidget* createRtuSettings();

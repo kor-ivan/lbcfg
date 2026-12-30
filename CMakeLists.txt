@@ -67,6 +67,7 @@ set(LIB_SOURCES
         version.h.in
         lbcfg_global.h
         progtextview.h progtextview.cpp
+        proghighlighter.h proghighlighter.cpp
 )
 
 # === АВТО-ВЕРСИЯ: Создаем таргет для ежесборочной проверки Git и типа сборки ===
